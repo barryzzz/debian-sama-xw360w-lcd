@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 
 from unittest.mock import patch
 
-from sama_lcd.official import _draw_arch_bar, _draw_chart, _metric_text, sample_values
+from sama_lcd.official import ROOT, _draw_arch_bar, _draw_chart, _metric_text, sample_values
 
 
 class OfficialThemeTest(unittest.TestCase):
@@ -20,6 +20,7 @@ class OfficialThemeTest(unittest.TestCase):
         self.assertEqual(_metric_text({"metric": "DATE", "date_part": "day", "sample": "28"}, {}, now), "22")
         self.assertEqual(_metric_text({"metric": "DAY", "sample": "Thu"}, {}, now), "Thu")
 
+    @unittest.skipUnless((ROOT / "theme04").exists(), "官方主题素材未导入")
     def test_theme04_pump_uses_live_rpm_and_theme_suffix(self):
         with patch("sama_lcd.official.cpu_opt_rpm", return_value=2510):
             values = sample_values("theme04", 40.0, 10.0)

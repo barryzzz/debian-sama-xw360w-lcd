@@ -1,4 +1,4 @@
-"""Foreground one-second monitoring loop. No service is installed here."""
+"""Foreground monitoring loop supporting official themes, logo dashboard, and simple view."""
 
 import logging
 import time
@@ -6,27 +6,192 @@ from collections import deque
 from pathlib import Path
 import serial
 
+from .dashboard import SLIDES, LogoDashboard
 from .discovery import DeviceMismatch, DeviceUnavailable
-from .metrics import CpuPackagePower, cpu_percent, cpu_times, tctl_celsius
+from .metrics import CpuPackagePower, MetricsSampler, cpu_percent, cpu_times, tctl_celsius
 from .official import render as official_render, sample_values
 from .render import frame
 from .transport import NoHelloResponse, ProtocolMismatch, ScreenSession
 
 LOG = logging.getLogger(__name__)
 HELLO_ATTEMPTS = 10
+MIN_PARTIAL_PERIOD = 0.05
 
 
-def run(background: Path | None = None, theme_id: str | None = None):
+def _fmt(value: float | None, precision: int = 1) -> str:
+    return "--" if value is None else f"{value:.{precision}f}"
+
+
+def _pace(frame_started: float, min_period: float) -> None:
+    remaining = min_period - (time.monotonic() - frame_started)
+    if remaining > 0:
+        time.sleep(remaining)
+
+
+def _animate_transition(
+    screen: ScreenSession,
+    dashboard: LogoDashboard,
+    metrics,
+    from_slide: str,
+    to_slide: str,
+    duration: float,
+    min_period: float,
+) -> None:
+    if duration > 0.0:
+        started = time.monotonic()
+        while True:
+            frame_started = time.monotonic()
+            progress = (frame_started - started) / duration
+            if progress >= 1.0:
+                break
+            panel, x, y = dashboard.render_transition_region(metrics, from_slide, to_slide, progress)
+            screen.show_region(panel, x, y)
+            _pace(frame_started, min_period)
+    settled, x, y = dashboard.render_panel_region(metrics, to_slide)
+    screen.show_region(settled, x, y)
+
+
+def _animate_logo_sheen(
+    screen: ScreenSession,
+    dashboard: LogoDashboard,
+    duration: float,
+    min_period: float,
+) -> None:
+    if duration <= 0.0:
+        return
+    started = time.monotonic()
+    while True:
+        frame_started = time.monotonic()
+        progress = (frame_started - started) / duration
+        if progress >= 1.0:
+            break
+        logo, x, y = dashboard.render_logo_region(progress)
+        screen.show_region(logo, x, y)
+        _pace(frame_started, min_period)
+    clean_logo, x, y = dashboard.render_logo_region(None)
+    screen.show_region(clean_logo, x, y)
+
+
+def _run_logo_dashboard(
+    screen: ScreenSession,
+    dashboard: LogoDashboard,
+    sampler: MetricsSampler,
+    slide_seconds: float,
+    sheen: bool,
+    fps: float,
+    sweep: float,
+    transition_seconds: float = 0.45,
+) -> None:
+    slide_duration = max(1.0, float(slide_seconds))
+    min_period = max(MIN_PARTIAL_PERIOD, 1.0 / max(1.0, float(fps)))
+    sweep_sec = max(0.0, float(sweep)) if sheen else 0.0
+    trans_sec = max(0.0, float(transition_seconds))
+
+    current_index = 0
+    current_slide = SLIDES[current_index]
+    metrics = sampler.sample(time.monotonic(), force=True)
+    screen.show(dashboard.render(metrics, current_slide, sheen_progress=None))
+
+    slide_started = time.monotonic()
+    last_log = slide_started
+    last_panel_key = dashboard.panel_key(metrics, current_slide)
+    sheen_pending = sheen and sweep_sec > 0.0
+
+    LOG.info(
+        "slide=%s CPU=%s%% (%s°C) GPU=%s%% (%s°C)",
+        current_slide,
+        _fmt(metrics.cpu_load),
+        _fmt(metrics.cpu_temp),
+        _fmt(metrics.gpu_load),
+        _fmt(metrics.gpu_temp),
+    )
+
+    while True:
+        now = time.monotonic()
+        elapsed_in_slide = now - slide_started
+
+        if elapsed_in_slide >= slide_duration:
+            next_index = (current_index + 1) % len(SLIDES)
+            next_slide = SLIDES[next_index]
+            metrics = sampler.sample(now)
+            _animate_transition(screen, dashboard, metrics, current_slide, next_slide, trans_sec, min_period)
+            current_index = next_index
+            current_slide = next_slide
+            slide_started = time.monotonic()
+            last_panel_key = dashboard.panel_key(metrics, current_slide)
+            sheen_pending = sheen and sweep_sec > 0.0
+            if slide_started - last_log >= 30.0:
+                LOG.info(
+                    "slide=%s CPU=%s%% (%s°C) GPU=%s%% (%s°C)",
+                    current_slide,
+                    _fmt(metrics.cpu_load),
+                    _fmt(metrics.cpu_temp),
+                    _fmt(metrics.gpu_load),
+                    _fmt(metrics.gpu_temp),
+                )
+                last_log = slide_started
+            continue
+
+        if sheen_pending and elapsed_in_slide >= 0.12:
+            _animate_logo_sheen(screen, dashboard, sweep_sec, min_period)
+            sheen_pending = False
+            continue
+
+        metrics = sampler.sample(now)
+        key = dashboard.panel_key(metrics, current_slide)
+        if key != last_panel_key:
+            panel, x, y = dashboard.render_panel_region(metrics, current_slide)
+            screen.show_region(panel, x, y)
+            last_panel_key = key
+
+        remaining = slide_duration - (time.monotonic() - slide_started)
+        if remaining > 0:
+            time.sleep(min(0.15, remaining))
+
+
+def run(
+    background: Path | None = None,
+    theme_id: str | None = None,
+    orientation=None,
+    logo: Path | None = None,
+    slide_seconds: float = 4.0,
+    sheen: bool = True,
+    fps: float = 18.0,
+    sweep: float = 1.0,
+    rest: float | None = None,
+    transition_seconds: float = 0.45,
+):
+    del rest  # Retained for backwards-compatible signature.
+    use_dashboard = logo is not None and not theme_id
+    dashboard = LogoDashboard(logo) if use_dashboard else None
+    sampler = MetricsSampler(interval=1.0) if use_dashboard else None
+    if sampler is not None:
+        sampler.prime()
+
     power_sampler = CpuPackagePower()
     cpu_history = deque(maxlen=64)
-    previous = None
+    previous = None if use_dashboard else cpu_times()
     last_log = 0.0
     unanswered_hello = 0
+
     while True:
         try:
-            with ScreenSession() as screen:
+            with ScreenSession(orientation) as screen:
                 unanswered_hello = 0
                 LOG.info("屏幕已连接：%s", screen.response)
+                if dashboard is not None and sampler is not None:
+                    _run_logo_dashboard(
+                        screen,
+                        dashboard,
+                        sampler,
+                        slide_seconds=slide_seconds,
+                        sheen=sheen,
+                        fps=fps,
+                        sweep=sweep,
+                        transition_seconds=transition_seconds,
+                    )
+                    continue
+
                 while True:
                     started = time.monotonic()
                     current = cpu_times()
@@ -40,8 +205,7 @@ def run(background: Path | None = None, theme_id: str | None = None):
                         power = values.get("CPUPWR") if values else None
                         power_note = (f" CPU package={power:.1f}W" if power is not None else
                                       " CPU package=--W" if values and "CPUPWR" in values else "")
-                        LOG.info("Tctl=%s°C CPU=%s%%%s", "--" if temp is None else f"{temp:.1f}",
-                                 "--" if load is None else f"{load:.1f}", power_note)
+                        LOG.info("Tctl=%s°C CPU=%s%%%s", _fmt(temp), _fmt(load), power_note)
                         last_log = started
                     if theme_id:
                         screen.show(official_render(theme_id, values, history={"CPULOAD": cpu_history}))

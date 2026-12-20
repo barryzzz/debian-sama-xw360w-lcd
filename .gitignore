@@ -5,6 +5,7 @@ __pycache__/
 *.deb
 vendor/debian-deps/
 preview.png
+preview-*.png
 log.log
 assets/themes/official/
 captures/*

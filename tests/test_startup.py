@@ -1,8 +1,10 @@
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from sama_lcd import app
-from sama_lcd.transport import NoHelloResponse, ProtocolMismatch, probe_serial
+from sama_lcd.discovery import Device, DeviceUnavailable
+from sama_lcd.transport import NoHelloResponse, ProtocolMismatch, probe_serial, wake_if_sleeping
 
 
 class StartupTest(unittest.TestCase):
@@ -38,6 +40,20 @@ class StartupTest(unittest.TestCase):
             app.run()
         self.assertEqual(session.call_count, app.HELLO_ATTEMPTS)
         self.assertEqual(sleep.call_count, app.HELLO_ATTEMPTS - 1)
+
+    @patch("sama_lcd.transport.time.sleep")
+    @patch("sama_lcd.transport.serial.Serial")
+    @patch("sama_lcd.transport.inspect_wake")
+    @patch("sama_lcd.transport.inspect")
+    def test_wake_if_sleeping_pokes_ct21inch_until_display_returns(self, mock_inspect, mock_wake, mock_serial, _sleep):
+        awake = Device(Path("/dev/serial/by-id/a"), Path("/dev/ttyACM0"), Path("/sys/usb"), True, True)
+        wake = Device(Path("/dev/serial/by-id/w"), Path("/dev/ttyACM1"), Path("/sys/usb2"), True, True)
+        mock_inspect.side_effect = [DeviceUnavailable("sleeping"), awake]
+        mock_wake.return_value = wake
+        mock_serial.return_value.__enter__.return_value = Mock()
+
+        self.assertTrue(wake_if_sleeping(attempts=2))
+        mock_serial.assert_called_once_with(str(wake.link), 115200, timeout=1, write_timeout=1, rtscts=True)
 
 
 if __name__ == "__main__":

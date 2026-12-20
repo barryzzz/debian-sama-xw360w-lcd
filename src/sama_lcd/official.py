@@ -2,17 +2,20 @@
 
 import json
 import shutil
-import subprocess
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .metrics import cpu_opt_rpm
+from .metrics import cpu_opt_rpm, gpu_metrics
 
 ROOT = Path(__file__).resolve().parents[2] / "assets/themes/official"
 SIZE = (480, 480)
+_WEEKDAYS = (
+    ("Mon", "Monday"), ("Tue", "Tuesday"), ("Wed", "Wednesday"),
+    ("Thu", "Thursday"), ("Fri", "Friday"), ("Sat", "Saturday"), ("Sun", "Sunday"),
+)
 
 
 @lru_cache
@@ -45,7 +48,14 @@ def _font(name, size):
     candidate = ROOT / "fonts" / names.get(name, name.replace(" ", "") + ".ttf")
     if candidate.exists():
         return ImageFont.truetype(str(candidate), pixels)
-    return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", pixels)
+    for fallback in (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+                     Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+                     Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
+                     Path("/usr/share/fonts/liberation/LiberationSans-Regular.ttf"),
+                     Path("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf")):
+        if fallback.exists():
+            return ImageFont.truetype(str(fallback), pixels)
+    return ImageFont.load_default(size=pixels)
 
 
 def _metric_text(layer, values, now):
@@ -67,7 +77,8 @@ def _metric_text(layer, values, now):
             return now.strftime("%Y/%m/%d")
         return now.strftime("%m.%d")
     if key == "DAY":
-        return now.strftime("%a" if len(sample) <= 3 else "%A")
+        weekday = _WEEKDAYS[now.weekday()]
+        return weekday[0] if len(sample) <= 3 else weekday[1]
     value = values.get(key)
     if value is None:
         return "--"
@@ -165,16 +176,21 @@ def _memory_load():
 
 
 def _gpu_values():
-    try:
-        result = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,temperature.gpu,utilization.gpu,clocks.gr,power.draw,memory.used,memory.total",
-             "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=0.8, check=True)
-        name, temp, load, clock, power, used, total = [part.strip() for part in result.stdout.splitlines()[0].split(",")]
-        return {"GPUMODEL": name, "GPUTEMP": float(temp), "GPULOAD": float(load),
-                "GPUCLOCK": float(clock), "GPUPWR": float(power),
-                "GPURAMLOAD": 100 * float(used) / float(total)}
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError, ZeroDivisionError):
-        return {}
+    gpu = gpu_metrics()
+    values = {}
+    if gpu.name is not None:
+        values["GPUMODEL"] = gpu.name
+    if gpu.temp_c is not None:
+        values["GPUTEMP"] = gpu.temp_c
+    if gpu.utilization is not None:
+        values["GPULOAD"] = gpu.utilization
+    if gpu.clock_mhz is not None:
+        values["GPUCLOCK"] = gpu.clock_mhz
+    if gpu.power_w is not None:
+        values["GPUPWR"] = gpu.power_w
+    if gpu.memory_percent is not None:
+        values["GPURAMLOAD"] = gpu.memory_percent
+    return values
 
 
 def sample_values(theme_id, temp, usage, power_sampler=None):

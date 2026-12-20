@@ -1,3 +1,6 @@
-# Only the confirmed awake Turing-compatible screen, not the LG monitor ttyACM0.
-SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0121", ATTRS{serial}=="20080411", GROUP="renping", MODE="0660"
-
+# Only the confirmed SAMA XW360W / Turing 2.1" screen interfaces:
+# 1) Awake display SoC (1d6b:0121, serial 20080411)
+# 2) Companion wake MCU (1a86:ca21, serial CT21INCH)
+# TAG+="uaccess" grants rw access to the active logged-in desktop user via systemd-logind.
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1d6b", ATTRS{idProduct}=="0121", ATTRS{serial}=="20080411", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="ca21", ATTRS{serial}=="CT21INCH", MODE="0660", TAG+="uaccess"

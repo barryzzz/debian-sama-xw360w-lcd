@@ -1,13 +1,14 @@
 [Unit]
-Description=SAMA XW360W LCD CPU monitor
+Description=SAMA XW360W LCD system monitor (Logo + CPU/GPU/Temp rotation)
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/renping/projects/sama-xw360w-lcd
-ExecStart=/home/renping/projects/sama-xw360w-lcd/run.sh run
+WorkingDirectory=/home/lishoulin/Work/debian-sama-xw360w-lcd
+ExecStart=/home/lishoulin/Work/debian-sama-xw360w-lcd/run.sh run
+KillSignal=SIGTERM
+TimeoutStopSec=5
 
 [Install]
 WantedBy=graphical-session.target
-

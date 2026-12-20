@@ -1,14 +1,62 @@
-"""Simple replaceable background and high contrast square layout."""
+"""Font loading and fallback square/circle layout renderer."""
 
+from functools import lru_cache
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-SIZE = (480, 480)  # Candidate Turing 2.1-inch resolution; hardware trial pending.
+SIZE = (480, 480)  # Verified Turing rev C 2.1-inch circular display resolution.
+
+_FONT_CANDIDATES = {
+    "mono_bold": (
+        Path("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Bold.ttf"),
+        Path("/usr/share/fonts/Adwaita/AdwaitaMono-Bold.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationMono-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSansMono-Bold.ttf"),
+        Path("/usr/share/fonts/noto/NotoSans-Bold.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
+    ),
+    "mono": (
+        Path("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf"),
+        Path("/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationMono-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSansMono.ttf"),
+        Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+    ),
+    "sans_bold": (
+        Path("/usr/share/fonts/noto/NotoSans-Bold.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Bold.ttf"),
+    ),
+    "sans": (
+        Path("/usr/share/fonts/noto/NotoSans-Medium.ttf"),
+        Path("/usr/share/fonts/noto/NotoSans-Regular.ttf"),
+        Path("/usr/share/fonts/liberation/LiberationSans-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf"),
+    ),
+}
+
+
+@lru_cache(maxsize=64)
+def load_font(size: int, style: str = "sans_bold"):
+    for path in _FONT_CANDIDATES.get(style, _FONT_CANDIDATES["sans_bold"]):
+        if path.exists():
+            return ImageFont.truetype(str(path), size)
+    return ImageFont.load_default(size=size)
 
 
 def _font(size: int):
-    path = Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-    return ImageFont.truetype(str(path), size) if path.exists() else ImageFont.load_default()
+    return load_font(size, "sans_bold")
 
 
 def frame(temp: float | None, usage: float | None, background: Path | None = None,

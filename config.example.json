@@ -1,4 +1,11 @@
 {
+  "logo": "assets/about-logo.png",
   "background": null,
-  "theme": null
+  "theme": null,
+  "orientation": "portrait",
+  "slide_seconds": 4.0,
+  "transition_seconds": 0.45,
+  "sheen": true,
+  "fps": 18.0,
+  "sweep": 1.0
 }
