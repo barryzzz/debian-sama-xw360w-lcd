@@ -1,33 +1,100 @@
-# Debian SAMA XW360W LCD / 先马 CPU 水冷屏应用
+# SAMA XW360W LCD (Omarchy / Arch & Debian) / 先马 CPU 水冷屏应用
 
-[中文说明](#中文说明) · [English](#english) · [本地运行 / Local run](#本地运行)
+[中文说明](#中文说明) · [Omarchy 适配说明](#omarchy-适配说明) · [English](#english) · [本地运行 / Local run](#本地运行)
 
 ## 中文说明
 
-**用于在 Debian Linux 下使用先马 SAMA XW360W CPU 水冷液晶屏的应用程序。**
-以 Python 实现，已在 Debian 13.7 上验证 480×480 屏幕显示、CPU 温度与占用率、
-本机主题选择以及图形登录后的用户服务启动。其他主题还可显示 Linux 能读取的
-GPU、内存、CPU 封装功率及水泵转速等指标，缺失数据使用 `--`。
+**用于在 Linux（Omarchy / Arch Linux 与 Debian）下驱动先马 SAMA XW360W CPU 水冷 480×480 液晶圆屏的 Python 应用。**
+本仓库基于上游 [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd) 扩展，已完成 **Omarchy（Arch Linux）** 深度适配：支持冷头方向配置、Intel/AMD CPU 温度与 NVIDIA/DRM GPU 监控、休眠自动唤醒，以及基于 Omarchy About Logo 的 **CPU 使用率 / GPU 利用率 / 温度信息高帧率平滑轮播仪表盘**（局部刷新实测约 17.6 FPS），同时也保留对原 Debian 环境、简洁界面与本地官方主题的兼容。
 
-这是社区项目。目前的设备匹配和权限示例针对已验证的 XW360W 机器；
-不代表所有先马水冷型号或 USB 固件均兼容。
+这是社区项目。目前的设备匹配和权限示例针对已验证的 SAMA XW360W（Turing rev C 兼容屏）硬件；不代表所有先马水冷型号或 USB 固件均兼容。
+
+<a id="omarchy-适配说明"></a>
+## Omarchy（Arch Linux）适配说明 / Omarchy (Arch Linux) Adaptation
+
+### 已验证水冷与本机环境 / Validated Hardware & Environment
+
+| 项目 | 实机验证信息 |
+| --- | --- |
+| 适配水冷型号 | **先马 SAMA XW360W**（2.1 英寸 480×480 IPS 圆屏，Turing rev C 协议，HELLO 应答 `chs_5inch.dev1_rom1.88`，ROM=88） |
+| 屏幕 USB 接口 | 内置 USB 2.0 Hub 暴露两个 `cdc_acm` 串口：<br>• 显示口：`1d6b:0121`，序列号 `20080411`（`/dev/serial/by-id/usb-Android_Android_20080411-if00`）<br>• 唤醒口：`1a86:ca21`，序列号 `CT21INCH`（`/dev/serial/by-id/usb-Turing_UsbMonitor_CT21INCH-if00`） |
+| 操作系统 | **Omarchy（Arch Linux）**，已验证内核 `7.2.15-1-omarchy` / `7.3.8-4-omarchy`，Python 3.14 `.venv` |
+| CPU / GPU 传感器 | Intel Core i5-13600KF（`coretemp` `Package id 0` + `/proc/stat`；优先兼容 AMD `k10temp`/`zenpower`）<br>NVIDIA GeForce RTX 4070 Ti SUPER（`nvidia-smi` 实时温度与利用率；无 NVIDIA 时回退 Linux DRM/hwmon sysfs） |
+| 屏幕安装方向 | 支持 `landscape` / `portrait` / `reverse-landscape` / `reverse-portrait`（本机冷头实测为 `portrait`） |
+
+### 在 Omarchy 上完成的适配与优化 / Key Changes & Optimizations
+
+1. **Omarchy Logo + 指标平滑轮播布局**（`src/sama_lcd/dashboard.py`）
+   - 提供 `tools/render_about_logo.py`，可将 Omarchy About 盲文点阵（`~/.config/omarchy/branding/about.txt`）渲染为 480×480 PNG（默认 `assets/about-logo.png`）。
+   - 上半区居中显示 Logo 并叠加柔边斜向扫光动画，外圈采用与 Logo 同色系的静态双层抗锯齿圆环表圈；下半区无底部分页指示器，轮流展示 **CPU 使用率（`CPU LOAD`）→ GPU 利用率（`GPU LOAD`）→ 温度信息（`TEMPERATURE`，CPU + GPU 双栏同屏）**，高负载与高温自动变色提示。
+2. **局部刷新加速至 ~17.6 FPS**（`src/sama_lcd/transport.py`、`src/sama_lcd/app.py`）
+   - 首帧同步完整 480×480 画面后，切页过渡（共享轴左移淡出 + 右移缓动淡入）与 Logo 扫光均通过 rev C `UPDATE_BITMAP` 仅刷新局部区域（`312×156` / `216×224`），单帧约 **56 ms（约 17.6 FPS）**，较全屏刷新（约 `342 ms` / 2.9 FPS）提速约 6 倍；静止且读数未变化时跳过串口写入。
+3. **休眠自动唤醒与冷启动稳定化**（`src/sama_lcd/discovery.py`、`src/sama_lcd/transport.py`）
+   - 移除仅针对原 Debian 机器 LG 显示器的 `ttyACM0` 硬拒绝，保留完整的 by-id + sysfs（VID/PID/序列号/接口 00/`cdc_acm`）校验。
+   - 连接后自动发送 `ScreenOn()`（`STOP_VIDEO` + `STOP_MEDIA`）；当显示口 `1d6b:0121` 处于休眠断连状态时，自动通过 `CT21INCH`（`1a86:ca21`）唤醒口拉起显示板。
+   - 增加 `SIGTERM` 优雅退出处理，停止或重启 systemd 服务时干净关闭串口。
+4. **字体、采样与运行环境适配**（`src/sama_lcd/metrics.py`、`src/sama_lcd/render.py`、`run.sh`）
+   - `MetricsSampler` 按 1 秒间隔缓存 CPU/GPU/温度采样并在启动前预采样，避免高频动画重复调用 `nvidia-smi` 并消除首帧 `CPU=--%` 闪烁；`nvidia-smi` 按字段容错 `[N/A]`。
+   - 字体回退链适配 Arch/Omarchy，优先使用 `JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans` / `LiberationSans` / `DejaVuSans`。
+   - `run.sh` 自动兼容 `.venv` 与 Debian 离线 `vendor/debian-deps` 目录，并通过 `exec` 直接启动进程。
+
+### Omarchy 快速开始与常驻部署 / Omarchy Quick Start & Systemd Service
+
+```sh
+# 1. 创建本地虚拟环境并安装依赖
+python3 -m venv .venv
+.venv/bin/pip install 'pyserial>=3.5,<4' 'Pillow>=11,<13' 'numpy>=2,<3'
+
+# 2. 复制配置（默认已启用 portrait 方向与 assets/about-logo.png 轮播布局）
+cp config.example.json config.json
+
+# （可选）从本机 Omarchy About 重新生成 Logo
+.venv/bin/python tools/render_about_logo.py ~/.config/omarchy/branding/about.txt assets/about-logo.png
+
+# 3. 离线检测与预览（不写串口）
+./run.sh detect
+./run.sh preview --slide all --output preview.png
+
+# 4. 安装精确匹配的 udev 规则（同时放行显示口 1d6b:0121 与唤醒口 1a86:ca21）
+sudo cp packaging/70-sama-xw360w-lcd.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --settle -s tty
+
+# 5. 前台试运行（可按需传 --slide-seconds / --transition-seconds / --no-sheen / --orientation）
+./run.sh run
+
+# 6. 启用图形登录常驻用户服务（如克隆路径不同，请先修改 service 内路径；启动前请先 Ctrl+C 停止前台进程）
+mkdir -p ~/.config/systemd/user
+ln -sf "$PWD/packaging/sama-xw360w-lcd.service" ~/.config/systemd/user/sama-xw360w-lcd.service
+systemctl --user daemon-reload
+systemctl --user enable --now sama-xw360w-lcd.service
+```
+
+常用调试命令：
+
+```sh
+./run.sh show-image assets/about-logo.png            # 发送静态 480×480 图片
+./run.sh animate assets/about-logo.png               # 仅播放 Logo 扫光动画
+./run.sh run --no-logo                               # 回退到原简洁画面或官方主题
+systemctl --user status sama-xw360w-lcd.service      # 查看常驻服务状态
+journalctl --user -u sama-xw360w-lcd.service -f      # 实时查看服务日志
+```
 
 ## English
 
-**A Debian Linux application for the LCD on SAMA XW360W CPU liquid coolers.**
-This community Python project has been tested on Debian 13.7 with a 480×480 display.
-It displays CPU temperature and usage, supports local theme selection, and includes
-an example systemd user service for graphical login. Themes can also display GPU,
-memory, CPU package power, and pump speed readings when Linux exposes them.
-Unavailable sensor values are shown as `--`.
+**A Linux application (Omarchy / Arch Linux & Debian) for the 480×480 circular LCD on SAMA XW360W CPU liquid coolers.**
+Built on top of [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd), this fork adds full **Omarchy (Arch Linux)** adaptation for the **SAMA XW360W** (`chs_5inch.dev1_rom1.88`, Turing rev C protocol), validated on Intel Core i5-13600KF (`coretemp`) and NVIDIA GeForce RTX 4070 Ti SUPER (`nvidia-smi`, with Linux DRM/hwmon fallback).
 
-Device matching and permission examples target the verified XW360W setup. Support
-for every SAMA cooler model or USB firmware has not been established. Vendor theme
-images and fonts are not distributed; users may import locally available themes.
-The default simple display works without those vendor assets.
+Key additions beyond the Debian baseline:
+- **Logo + Rotating Telemetry Dashboard (`src/sama_lcd/dashboard.py`)**: pairs an Omarchy About braille-art logo (`assets/about-logo.png`, generated via `tools/render_about_logo.py`) and diagonal sheen with a clean circular double-bezel and rotating `CPU LOAD` → `GPU LOAD` → `TEMPERATURE` (dual CPU/GPU readout) panels.
+- **Smooth ~17.6 FPS Partial Updates**: uses guarded rev C `UPDATE_BITMAP` partial region transfers (`~56 ms/frame` vs `~342 ms` full-frame) for eased slide+crossfade transitions and silky logo sheen, skipping USB writes when idle and readings are unchanged.
+- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` initialization, `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and a `systemd --user` service.
+
+Device matching and permission rules target the verified SAMA XW360W hardware (`1d6b:0121` / `20080411` and `1a86:ca21` / `CT21INCH`). Support for every SAMA cooler model or USB firmware has not been established. Vendor theme images and fonts are not distributed.
 
 ## 来源与许可证 / Upstream and licenses
 
+- 原 Debian 基础项目 / Original Debian base project: [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd).
 - USB rev C 通信代码 / USB rev C transport: [mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python), commit `2b33ab4f00a096916dd6a1174441a53a7ec33b03`. [保留文件及修改说明 / Vendored files and changes](vendor/turing_rev_c/README.md).
 - 主题离线解析 / Offline theme parsing: [netfleece](https://pypi.org/project/netfleece/), MIT license. [来源与兼容性修改 / Provenance and compatibility changes](vendor/netfleece/README.md).
 - 本项目采用 GPL-3.0-or-later / This project uses GPL-3.0-or-later: [LICENSE](LICENSE). Third-party license notices are retained alongside their source.
@@ -35,7 +102,7 @@ The default simple display works without those vendor assets.
 ## 首次克隆 / First checkout
 
 ```sh
-git clone https://github.com/caoddgao/debian-sama-xw360w-lcd.git
+git clone git@github.com:barryzzz/debian-sama-xw360w-lcd.git
 cd debian-sama-xw360w-lcd
 cp config.example.json config.json
 ```
@@ -235,7 +302,15 @@ times; non-empty error replies still exit immediately. After the fix, a manual s
 restart connected and sent a frame. Another cross-OS reboot, a real logout/login, and a
 brief USB disconnect after the fix are still to be tested.
 
-离线测试 / Offline tests: `PYTHONPATH=src:vendor/debian-deps/usr/lib/python3/dist-packages LD_LIBRARY_PATH=vendor/debian-deps/usr/lib/x86_64-linux-gnu .venv/bin/python -m unittest discover -s tests -v`.
+离线测试 / Offline tests:
+
+```sh
+# Omarchy / Arch Linux (.venv)
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+
+# Debian (offline vendor/debian-deps)
+PYTHONPATH=src:vendor/debian-deps/usr/lib/python3/dist-packages LD_LIBRARY_PATH=vendor/debian-deps/usr/lib/x86_64-linux-gnu .venv/bin/python -m unittest discover -s tests -v
+```
 
 后续实机记录见 [HARDWARE](docs/HARDWARE.md) 和 [PROTOCOL](docs/PROTOCOL.md)。
 上游传输代码与许可证见 [vendor/turing_rev_c](vendor/turing_rev_c/README.md)。
