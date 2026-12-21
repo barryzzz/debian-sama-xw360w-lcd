@@ -15,7 +15,7 @@ from .discovery import DeviceUnavailable, inspect, inspect_wake
 from .metrics import SystemMetrics, cpu_percent, cpu_times, gpu_metrics, tctl_celsius
 from .official import catalogue, render as official_render, sample_values
 from .render import frame
-from .transport import ORIENTATIONS, ScreenSession, probe
+from .transport import DEFAULT_BRIGHTNESS, ORIENTATIONS, ScreenSession, probe
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -94,14 +94,17 @@ def main():
 
     show_once = commands.add_parser("show-once", help="在 480×480 候选屏上显示单帧 TEST")
     show_once.add_argument("--orientation", choices=sorted(ORIENTATIONS), help="屏幕安装方向")
+    show_once.add_argument("--brightness", type=int, help=f"屏幕背光亮度 0-100，默认 {DEFAULT_BRIGHTNESS}")
 
     show_image = commands.add_parser("show-image", help="在已核实屏幕显示一张图片")
     show_image.add_argument("path", type=Path, help="Pillow 可读图片，缩放到 480×480")
     show_image.add_argument("--orientation", choices=sorted(ORIENTATIONS), help="屏幕安装方向")
+    show_image.add_argument("--brightness", type=int, help=f"屏幕背光亮度 0-100，默认 {DEFAULT_BRIGHTNESS}")
 
     animate = commands.add_parser("animate", help="循环刷新图片，产生 About 风格斜向高光")
     animate.add_argument("path", type=Path, help="Pillow 可读图片，缩放到 480×480")
     animate.add_argument("--orientation", choices=sorted(ORIENTATIONS), help="屏幕安装方向")
+    animate.add_argument("--brightness", type=int, help=f"屏幕背光亮度 0-100，默认 {DEFAULT_BRIGHTNESS}")
     animate.add_argument("--fps", type=float, default=2.8, help="目标刷新率，默认 2.8")
     animate.add_argument("--sweep", type=float, default=1.4, help="扫光时长（秒），默认 1.4")
     animate.add_argument("--rest", type=float, default=0.3, help="扫光间隔（秒），默认 0.3")
@@ -112,6 +115,7 @@ def main():
     monitor.add_argument("--logo", type=Path, help="使用指定 Logo 渲染轮播仪表盘")
     monitor.add_argument("--no-logo", action="store_true", help="禁用 Logo 仪表盘，回退到简洁或主题模式")
     monitor.add_argument("--orientation", choices=sorted(ORIENTATIONS), help="屏幕安装方向")
+    monitor.add_argument("--brightness", type=int, help=f"屏幕背光亮度 0-100，默认 {DEFAULT_BRIGHTNESS}")
     monitor.add_argument("--slide-seconds", type=float, help="每页轮播停留时长（秒），默认 4.0")
     monitor.add_argument("--transition-seconds", type=float, help="切页过渡动画时长（秒），默认 0.45")
     monitor.add_argument("--no-sheen", action="store_true", help="关闭 Logo 斜向扫光动画")
@@ -174,30 +178,37 @@ def main():
             response, rom = probe()
             print(f"rev C HELLO: {response!r}; ROM={rom}; resolution unverified")
         elif args.command == "show-once":
-            orientation = _orientation(args.orientation or _settings().get("orientation", "landscape"))
-            with ScreenSession(orientation) as screen:
+            settings = _settings()
+            orientation = _orientation(args.orientation or settings.get("orientation", "landscape"))
+            brightness = args.brightness if args.brightness is not None else settings.get("brightness", DEFAULT_BRIGHTNESS)
+            with ScreenSession(orientation, brightness=brightness) as screen:
                 print(f"rev C HELLO: {screen.response!r}")
                 screen.show(frame(None, None, trial=True))
             print("单帧已发送；需目视确认方向、裁切、色彩")
         elif args.command == "show-image":
-            orientation = _orientation(args.orientation or _settings().get("orientation", "landscape"))
+            settings = _settings()
+            orientation = _orientation(args.orientation or settings.get("orientation", "landscape"))
+            brightness = args.brightness if args.brightness is not None else settings.get("brightness", DEFAULT_BRIGHTNESS)
             with Image.open(args.path) as source:
                 picture = source.convert("RGB")
             if picture.size != (480, 480):
                 picture = picture.resize((480, 480), Image.Resampling.LANCZOS)
-            with ScreenSession(orientation) as screen:
+            with ScreenSession(orientation, brightness=brightness) as screen:
                 print(f"rev C HELLO: {screen.response!r}")
                 screen.show(picture)
             print("图片已发送；需目视确认方向、裁切、色彩")
         elif args.command == "animate":
-            orientation = _orientation(args.orientation or _settings().get("orientation", "landscape"))
-            animation.run(args.path, orientation, args.fps, args.sweep, args.rest)
+            settings = _settings()
+            orientation = _orientation(args.orientation or settings.get("orientation", "landscape"))
+            brightness = args.brightness if args.brightness is not None else settings.get("brightness", DEFAULT_BRIGHTNESS)
+            animation.run(args.path, orientation, args.fps, args.sweep, args.rest, brightness=brightness)
         elif args.command == "run":
             settings = _settings()
             theme_id = args.theme or settings.get("theme")
             background = args.background or _resolve_path(settings.get("background"))
             logo = None if args.no_logo or theme_id else (args.logo or _resolve_path(settings.get("logo")))
             orientation = _orientation(args.orientation or settings.get("orientation", "landscape"))
+            brightness = args.brightness if args.brightness is not None else settings.get("brightness", DEFAULT_BRIGHTNESS)
             slide_seconds = args.slide_seconds if args.slide_seconds is not None else float(settings.get("slide_seconds", 4.0))
             transition_seconds = (
                 args.transition_seconds if args.transition_seconds is not None
@@ -218,6 +229,7 @@ def main():
                 sweep=sweep,
                 rest=rest,
                 transition_seconds=transition_seconds,
+                brightness=brightness,
             )
     except KeyboardInterrupt:
         print("已停止")

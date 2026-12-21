@@ -43,7 +43,7 @@ def render(base, mask, position, center):
     return Image.fromarray(pixel.astype(np.uint8), "RGB")
 
 
-def run(path, orientation=None, fps=2.8, sweep=SWEEP_SECONDS, rest=REST_SECONDS):
+def run(path, orientation=None, fps=2.8, sweep=SWEEP_SECONDS, rest=REST_SECONDS, brightness=None):
     base, mask, position, start, end = load(path)
     base_image = Image.fromarray(base.astype(np.uint8), "RGB")
     period = max(0.34, 1.0 / fps)
@@ -52,7 +52,7 @@ def run(path, orientation=None, fps=2.8, sweep=SWEEP_SECONDS, rest=REST_SECONDS)
     unanswered_hello = 0
     while True:
         try:
-            with ScreenSession(orientation) as screen:
+            with ScreenSession(orientation, brightness=brightness) as screen:
                 unanswered_hello = 0
                 LOG.info("屏幕已连接：%s", screen.response)
                 screen.show(base_image)

@@ -31,7 +31,7 @@
    - 首帧同步完整 480×480 画面后，切页过渡（共享轴左移淡出 + 右移缓动淡入）与 Logo 扫光均通过 rev C `UPDATE_BITMAP` 仅刷新局部区域（`312×156` / `216×224`），单帧约 **56 ms（约 17.6 FPS）**，较全屏刷新（约 `342 ms` / 2.9 FPS）提速约 6 倍；静止且读数未变化时跳过串口写入。
 3. **休眠自动唤醒与冷启动稳定化**（`src/sama_lcd/discovery.py`、`src/sama_lcd/transport.py`）
    - 移除仅针对原 Debian 机器 LG 显示器的 `ttyACM0` 硬拒绝，保留完整的 by-id + sysfs（VID/PID/序列号/接口 00/`cdc_acm`）校验。
-   - 连接后自动发送 `ScreenOn()`（`STOP_VIDEO` + `STOP_MEDIA`）；当显示口 `1d6b:0121` 处于休眠断连状态时，自动通过 `CT21INCH`（`1a86:ca21`）唤醒口拉起显示板。
+   - 连接后自动发送 `ScreenOn()`（`STOP_VIDEO` + `STOP_MEDIA`）并调用 `SetBrightness()`（默认 `85`，可在 `config.json` 或 `--brightness` 调整）主动点亮背光，避免冷启动或系统休眠恢复后串口正常收图但背光熄灭；当显示口 `1d6b:0121` 处于休眠断连状态时，自动通过 `CT21INCH`（`1a86:ca21`）唤醒口拉起显示板。
    - 增加 `SIGTERM` 优雅退出处理，停止或重启 systemd 服务时干净关闭串口。
 4. **字体、采样与运行环境适配**（`src/sama_lcd/metrics.py`、`src/sama_lcd/render.py`、`run.sh`）
    - `MetricsSampler` 按 1 秒间隔缓存 CPU/GPU/温度采样并在启动前预采样，避免高频动画重复调用 `nvidia-smi` 并消除首帧 `CPU=--%` 闪烁；`nvidia-smi` 按字段容错 `[N/A]`。
@@ -88,7 +88,7 @@ Built on top of [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/de
 Key additions beyond the Debian baseline:
 - **Logo + Rotating Telemetry Dashboard (`src/sama_lcd/dashboard.py`)**: pairs an Omarchy About braille-art logo (`assets/about-logo.png`, generated via `tools/render_about_logo.py`) and diagonal sheen with a clean circular double-bezel and rotating `CPU LOAD` → `GPU LOAD` → `TEMPERATURE` (dual CPU/GPU readout) panels.
 - **Smooth ~17.6 FPS Partial Updates**: uses guarded rev C `UPDATE_BITMAP` partial region transfers (`~56 ms/frame` vs `~342 ms` full-frame) for eased slide+crossfade transitions and silky logo sheen, skipping USB writes when idle and readings are unchanged.
-- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` initialization, `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and a `systemd --user` service.
+- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler) and backlight brightness (`brightness: 85`), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` + `SetBrightness()` initialization (plus automatic re-wake after system suspend/resume), `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and a `systemd --user` service.
 
 Device matching and permission rules target the verified SAMA XW360W hardware (`1d6b:0121` / `20080411` and `1a86:ca21` / `CT21INCH`). Support for every SAMA cooler model or USB firmware has not been established. Vendor theme images and fonts are not distributed.
 

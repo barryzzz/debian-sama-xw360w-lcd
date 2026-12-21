@@ -22,6 +22,16 @@ def _fmt(value: float | None, precision: int = 1) -> str:
     return "--" if value is None else f"{value:.{precision}f}"
 
 
+def _sleep_gap_seconds() -> float:
+    """Difference between CLOCK_BOOTTIME and CLOCK_MONOTONIC; grows across system suspend."""
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        try:
+            return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+        except OSError:
+            pass
+    return 0.0
+
+
 def _pace(frame_started: float, min_period: float) -> None:
     remaining = min_period - (time.monotonic() - frame_started)
     if remaining > 0:
@@ -94,6 +104,7 @@ def _run_logo_dashboard(
 
     slide_started = time.monotonic()
     last_log = slide_started
+    last_sleep_gap = _sleep_gap_seconds()
     last_panel_key = dashboard.panel_key(metrics, current_slide)
     sheen_pending = sheen and sweep_sec > 0.0
 
@@ -108,6 +119,19 @@ def _run_logo_dashboard(
 
     while True:
         now = time.monotonic()
+        current_sleep_gap = _sleep_gap_seconds()
+        if current_sleep_gap - last_sleep_gap > 5.0:
+            LOG.info("检测到系统从休眠恢复，重新点亮屏幕并同步画面")
+            last_sleep_gap = current_sleep_gap
+            screen.wake_display()
+            metrics = sampler.sample(now, force=True)
+            screen.show(dashboard.render(metrics, current_slide, sheen_progress=None))
+            slide_started = time.monotonic()
+            last_panel_key = dashboard.panel_key(metrics, current_slide)
+            sheen_pending = sheen and sweep_sec > 0.0
+            continue
+        last_sleep_gap = current_sleep_gap
+
         elapsed_in_slide = now - slide_started
 
         if elapsed_in_slide >= slide_duration:
@@ -160,6 +184,7 @@ def run(
     sweep: float = 1.0,
     rest: float | None = None,
     transition_seconds: float = 0.45,
+    brightness: int | None = None,
 ):
     del rest  # Retained for backwards-compatible signature.
     use_dashboard = logo is not None and not theme_id
@@ -176,7 +201,11 @@ def run(
 
     while True:
         try:
-            with ScreenSession(orientation) as screen:
+            session_ctx = (
+                ScreenSession(orientation) if brightness is None
+                else ScreenSession(orientation, brightness=brightness)
+            )
+            with session_ctx as screen:
                 unanswered_hello = 0
                 LOG.info("屏幕已连接：%s", screen.response)
                 if dashboard is not None and sampler is not None:

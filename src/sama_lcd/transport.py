@@ -19,6 +19,13 @@ from library.lcd.lcd_comm import Orientation  # noqa: E402
 from library.lcd.lcd_comm_rev_c import Count, LcdCommRevC, SubRevision, Command  # noqa: E402
 
 WAKE_ATTEMPTS = 10
+DEFAULT_BRIGHTNESS = 85
+
+
+def _clamp_brightness(level: int | None) -> int:
+    if level is None:
+        return DEFAULT_BRIGHTNESS
+    return max(0, min(100, int(level)))
 
 
 class ProtocolMismatch(RuntimeError):
@@ -120,9 +127,16 @@ ORIENTATIONS = {
 
 
 class ScreenSession:
-    def __init__(self, orientation: Orientation | None = None):
+    def __init__(self, orientation: Orientation | None = None, brightness: int | None = None):
         # PORTRAIT is 0, so do not use `or` here.
         self.orientation = Orientation.LANDSCAPE if orientation is None else orientation
+        self.brightness = _clamp_brightness(brightness)
+
+    def wake_display(self):
+        """Exit built-in media mode, turn on backlight brightness, and apply orientation."""
+        self.lcd.ScreenOn()
+        self.lcd.SetBrightness(self.brightness)
+        self.lcd.SetOrientation(self.orientation)
 
     def __enter__(self):
         self.lcd = GuardedRevC(com_port=str(DEVICE_LINK), display_width=480, display_height=480)
@@ -130,8 +144,7 @@ class ScreenSession:
             self.response, rom = probe_serial(self.lcd.lcd_serial)
             self.lcd.sub_revision = SubRevision.REV_2INCH
             self.lcd.rom_version = rom
-            self.lcd.ScreenOn()
-            self.lcd.SetOrientation(self.orientation)
+            self.wake_display()
             return self
         except Exception:
             self.lcd.closeSerial()

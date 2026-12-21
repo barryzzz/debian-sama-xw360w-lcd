@@ -3,6 +3,7 @@
   "background": null,
   "theme": null,
   "orientation": "portrait",
+  "brightness": 85,
   "slide_seconds": 4.0,
   "transition_seconds": 0.45,
   "sheen": true,
