@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=SAMA XW360W 水冷屏管理
+Comment=管理先马 XW360W 水冷屏样式、刷新频率、服务配置与 DIY 编辑器
+Exec=/home/lishoulin/Work/debian-sama-xw360w-lcd/run.sh web --open
+Icon=computer
+Terminal=false
+Categories=Settings;System;Utility;

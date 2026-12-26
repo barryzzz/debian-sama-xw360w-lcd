@@ -1,12 +1,21 @@
 {
+  "style": "logo_carousel",
+  "custom_layout": null,
   "logo": "assets/about-logo.png",
   "background": null,
   "theme": null,
   "orientation": "portrait",
   "brightness": 85,
+  "sample_interval": 1.0,
   "slide_seconds": 4.0,
   "transition_seconds": 0.45,
   "sheen": true,
   "fps": 18.0,
-  "sweep": 1.0
+  "sweep": 1.0,
+  "wake_on_resume": true,
+  "startup_delay": 0.0,
+  "log_level": "INFO",
+  "manager_host": "127.0.0.1",
+  "manager_port": 18360,
+  "auto_apply": true
 }

@@ -1,32 +1,44 @@
-# 安装示例 / Installation examples
+# 安装与服务部署说明 / Packaging & Service Deployment
 
-本目录文件记录已验证机器的安装方式。`sama-xw360w-lcd.service` 和桌面入口
-使用本机绝对路径，udev 规则使用本机 `renping` 用户组。其他机器必须先调整
-项目路径、组名，并核对目标 USB 身份。不要直接照搬本机的用户和路径。
+本目录包含面向 Linux（Omarchy / Arch Linux 与 Debian）的 udev 规则、systemd 用户服务单元和桌面入口示例。
 
-These files are examples from the validated machine. The service and desktop
-entry contain local absolute paths; the udev rules use the local `renping` group.
-Adapt the project paths and group name and verify the target USB identity before
-installing on another system. The service executes directly from the project
-directory, so keep that directory and its local dependencies while using it.
+## 文件清单
 
-前台静态画面和连续数值已于 2026-10-22 目视验收。
+| 文件 | 用途 |
+| --- | --- |
+| `70-sama-xw360w-lcd.rules` | 精确匹配水冷显示口（`1d6b:0121` / `20080411`）与唤醒口（`1a86:ca21` / `CT21INCH`）的 `TAG+="uaccess"` 权限规则 |
+| `71-sama-cpu-power.rules` | 可选：开放 RAPL `energy_uj` 只读权限以采集 CPU 封装功耗 |
+| `asus-ec-sensors.conf` | 可选：ASUS 主板 EC 传感器模块加载配置（用于读取水泵 `CPU_Opt` RPM） |
+| `sama-xw360w-lcd.service` | 水冷屏主显示 systemd 用户服务（运行 `./run.sh run`，支持配置热重载） |
+| `sama-xw360w-lcd-tray.service` | 系统托盘与本地管理后台 systemd 用户服务（运行 `./tray.sh`） |
+| `sama-xw360w-lcd-manager.desktop` | 应用启动器入口（直接打开 Web 管理页面与 DIY 编辑器） |
+| `io.github.renping.SamaThemePicker.desktop` | 兼容保留的旧版 GTK 官方主题选择器桌面入口 |
 
-`70-sama-xw360w-lcd.rules` 只匹配 `1d6b:0121`、序列号 `20080411`
-的 `ttyACM*` 节点，授予 `renping` 组读写，不匹配 LG 监视器。
-安装前后用 `udevadm info`、`getfacl` 和 `./run.sh detect` 核对。
+## 安装与启用
 
-`sama-xw360w-lcd.service` 是登录图形会话启动的用户服务，
-无 root 运行和固件/泵/风扇控制。已链接并启用。协议不匹配时不会
-由 systemd 自动重启；程序内部仅在原设备失联时重连。停止与禁用命令为：
+> 其他机器部署时请先核对仓库绝对路径与目标 USB 设备身份，不要照搬不同机器路径。
+> 在管理页面的「服务与启动」标签页中，也可以点击 **「安装/同步服务文件」** 自动按当前仓库路径写入 `~/.config/systemd/user/` 并执行 `daemon-reload`。
 
 ```sh
-systemctl --user disable --now sama-xw360w-lcd.service
-unlink ~/.config/systemd/user/sama-xw360w-lcd.service
+# 1. 安装 udev 规则（仅需一次）
+sudo cp packaging/70-sama-xw360w-lcd.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=add --settle -s tty
+
+# 2. 安装并启用水冷屏主服务 + 系统托盘服务
+mkdir -p ~/.config/systemd/user
+ln -sf "$PWD/packaging/sama-xw360w-lcd.service" ~/.config/systemd/user/sama-xw360w-lcd.service
+ln -sf "$PWD/packaging/sama-xw360w-lcd-tray.service" ~/.config/systemd/user/sama-xw360w-lcd-tray.service
+systemctl --user daemon-reload
+systemctl --user enable --now sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
+```
+
+## 停止与完整回退
+
+```sh
+systemctl --user disable --now sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
+rm -f ~/.config/systemd/user/sama-xw360w-lcd.service ~/.config/systemd/user/sama-xw360w-lcd-tray.service
 systemctl --user daemon-reload
 ```
 
-持久权限规则的回退：删除已安装的
-`/etc/udev/rules.d/70-sama-xw360w-lcd.rules`，重新加载 udev 规则，
-然后针对已确认的目标设备重新触发规则或重新插拔屏幕 USB。
-
+如需撤销 udev 权限规则：删除 `/etc/udev/rules.d/70-sama-xw360w-lcd.rules`（以及可选的 `71-sama-cpu-power.rules`），执行 `sudo udevadm control --reload-rules` 后重新触发或重插 USB。

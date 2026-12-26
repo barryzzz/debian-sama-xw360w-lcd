@@ -24,10 +24,16 @@
 
 ### 在 Omarchy 上完成的适配与优化 / Key Changes & Optimizations
 
-1. **Omarchy Logo + 指标平滑轮播布局**（`src/sama_lcd/dashboard.py`）
-   - 提供 `tools/render_about_logo.py`，可将 Omarchy About 盲文点阵（`~/.config/omarchy/branding/about.txt`）渲染为 480×480 PNG（默认 `assets/about-logo.png`）。
-   - 上半区居中显示 Logo 并叠加柔边斜向扫光动画，外圈采用与 Logo 同色系的静态双层抗锯齿圆环表圈；下半区无底部分页指示器，轮流展示 **CPU 使用率（`CPU LOAD`）→ GPU 利用率（`GPU LOAD`）→ 温度信息（`TEMPERATURE`，CPU + GPU 双栏同屏）**，高负载与高温自动变色提示。
-2. **局部刷新加速至 ~17.6 FPS**（`src/sama_lcd/transport.py`、`src/sama_lcd/app.py`）
+1. **系统托盘服务与本地可视化管理控制台**（`src/sama_lcd/tray.py`、`src/sama_lcd/web_server.py`、`tray.sh`）
+   - 基于标准 `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` 实现轻量系统托盘服务（兼容 Omarchy Quickshell / Waybar / KDE / GNOME），图标状态环实时反馈水冷屏运行状态；**左键点击托盘图标即可直接进入管理页面**，右键菜单支持快速切换样式与启停服务。
+   - 管理页面提供完整的**刷新频率配置**（传感器采样间隔、局部动画帧率 FPS、轮播时长、过渡动画、扫光开关）、**屏幕硬件参数**（亮度、安装方向、Logo 上传）以及**服务启动与运维配置**（systemd 用户服务启停/重启、登录自启开关、一键安装同步 unit 文件、开机延迟启动、休眠自动唤醒开关、日志级别与实时 `journalctl` 日志查看）。
+   - 主显示服务 `sama_lcd.app` 支持 **`config.json` 与 DIY 布局文件热重载**：在管理页面修改样式、亮度或刷新间隔后无需断开串口即可实时生效。
+2. **3 种预置默认样式 + 可视化 DIY 自定义编辑器**（`src/sama_lcd/styles.py`、`src/sama_lcd/diy.py`）
+   - **预设 1 — 品牌徽标轮播（`logo_carousel`）**：上半区展示 Omarchy Logo 并叠加斜向扫光动画，下半区以 ~18 FPS 局部刷新平滑轮播 `CPU LOAD` → `GPU LOAD` → `TEMPERATURE`。
+   - **预设 2 — 双弧仪表驾驶舱（`dual_arc_cockpit`）**：左右对称 CPU / GPU 弧形刻度仪表盘 + 顶部实时时钟日期 + 中央 CPU/GPU 双温度大字读数 + 底部内存与功耗/水泵胶囊条，一屏全览关键状态。
+   - **预设 3 — 赛博四象限矩阵（`cyber_hud_grid`）**：战术分段霓虹圆环 + 顶部秒级时钟 + 2×2 暗色玻璃数据卡片（CPU / GPU / 内存 / 功耗频率）+ 底部 CPU/GPU 双曲线实时负载波形图。
+   - **自定义 DIY 工作室**：支持 480×480 圆屏所见即所得鼠标拖拽排版、参考线与网格吸附、8 类组件（指标数值 / 静态文字 / 进度条 / 圆弧仪表 / 趋势波形 / 自定义图片 / 卡片与分割线 / 数字或指针时钟）、自定义背景图与 5 种表圈样式、模拟高温高负载预览、JSON 导入导出，以及一键保存并应用到水冷屏。
+3. **局部刷新加速至 ~17.6 FPS**（`src/sama_lcd/transport.py`、`src/sama_lcd/app.py`）
    - 首帧同步完整 480×480 画面后，切页过渡（共享轴左移淡出 + 右移缓动淡入）与 Logo 扫光均通过 rev C `UPDATE_BITMAP` 仅刷新局部区域（`312×156` / `216×224`），单帧约 **56 ms（约 17.6 FPS）**，较全屏刷新（约 `342 ms` / 2.9 FPS）提速约 6 倍；静止且读数未变化时跳过串口写入。
 3. **休眠自动唤醒与冷启动稳定化**（`src/sama_lcd/discovery.py`、`src/sama_lcd/transport.py`）
    - 移除仅针对原 Debian 机器 LG 显示器的 `ttyACM0` 硬拒绝，保留完整的 by-id + sysfs（VID/PID/序列号/接口 00/`cdc_acm`）校验。
@@ -63,20 +69,27 @@ sudo udevadm trigger --action=add --settle -s tty
 # 5. 前台试运行（可按需传 --slide-seconds / --transition-seconds / --no-sheen / --orientation）
 ./run.sh run
 
-# 6. 启用图形登录常驻用户服务（如克隆路径不同，请先修改 service 内路径；启动前请先 Ctrl+C 停止前台进程）
+# 6. 启用图形登录常驻用户服务与系统托盘服务（启动前请先 Ctrl+C 停止前台进程）
 mkdir -p ~/.config/systemd/user
 ln -sf "$PWD/packaging/sama-xw360w-lcd.service" ~/.config/systemd/user/sama-xw360w-lcd.service
+ln -sf "$PWD/packaging/sama-xw360w-lcd-tray.service" ~/.config/systemd/user/sama-xw360w-lcd-tray.service
 systemctl --user daemon-reload
-systemctl --user enable --now sama-xw360w-lcd.service
+systemctl --user enable --now sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
 ```
 
 常用调试命令：
 
 ```sh
+./tray.sh                                            # 前台启动系统托盘服务（左键打开管理页面）
+./run.sh web --open                                  # 直接启动并打开 Web 管理页面 / DIY 编辑器
+./run.sh styles                                      # 列出 3 个预置样式及自定义 DIY 布局
+./run.sh preview --style dual_arc_cockpit            # 离线预览「双弧仪表驾驶舱」样式
+./run.sh preview --style cyber_hud_grid              # 离线预览「赛博四象限矩阵」样式
 ./run.sh show-image assets/about-logo.png            # 发送静态 480×480 图片
 ./run.sh animate assets/about-logo.png               # 仅播放 Logo 扫光动画
 ./run.sh run --no-logo                               # 回退到原简洁画面或官方主题
 systemctl --user status sama-xw360w-lcd.service      # 查看常驻服务状态
+systemctl --user status sama-xw360w-lcd-tray.service # 查看托盘服务状态
 journalctl --user -u sama-xw360w-lcd.service -f      # 实时查看服务日志
 ```
 
@@ -86,9 +99,13 @@ journalctl --user -u sama-xw360w-lcd.service -f      # 实时查看服务日志
 Built on top of [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd), this fork adds full **Omarchy (Arch Linux)** adaptation for the **SAMA XW360W** (`chs_5inch.dev1_rom1.88`, Turing rev C protocol), validated on Intel Core i5-13600KF (`coretemp`) and NVIDIA GeForce RTX 4070 Ti SUPER (`nvidia-smi`, with Linux DRM/hwmon fallback).
 
 Key additions beyond the Debian baseline:
-- **Logo + Rotating Telemetry Dashboard (`src/sama_lcd/dashboard.py`)**: pairs an Omarchy About braille-art logo (`assets/about-logo.png`, generated via `tools/render_about_logo.py`) and diagonal sheen with a clean circular double-bezel and rotating `CPU LOAD` → `GPU LOAD` → `TEMPERATURE` (dual CPU/GPU readout) panels.
-- **Smooth ~17.6 FPS Partial Updates**: uses guarded rev C `UPDATE_BITMAP` partial region transfers (`~56 ms/frame` vs `~342 ms` full-frame) for eased slide+crossfade transitions and silky logo sheen, skipping USB writes when idle and readings are unchanged.
-- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler) and backlight brightness (`brightness: 85`), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` + `SetBrightness()` initialization (plus automatic re-wake after system suspend/resume), `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and a `systemd --user` service.
+- **System Tray Service & Web Management Console (`src/sama_lcd/tray.py`, `src/sama_lcd/web_server.py`)**: standard `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` tray icon (left-click opens the local management UI, right-click switches styles and controls the systemd user service). Manage refresh interval, animation FPS, brightness, orientation, startup delay, wake-on-resume, log level, autostart, and live `journalctl` logs—with live `config.json` hot-reload.
+- **3 Distinct Built-in Preset Styles (`src/sama_lcd/styles.py`, `src/sama_lcd/dashboard.py`)**:
+  1. `logo_carousel` — Omarchy Logo + diagonal sheen with ~17.6 FPS partial-update rotating `CPU LOAD` / `GPU LOAD` / `TEMPERATURE` panels.
+  2. `dual_arc_cockpit` — symmetric left/right CPU & GPU arc gauges with radial ticks, digital clock, dual large temp readouts, and RAM/power capsule.
+  3. `cyber_hud_grid` — tactical 4-quadrant neon ring, live clock, 2×2 dark-glass telemetry cards (CPU/GPU/RAM/Power), and dual-line CPU/GPU load sparkline.
+- **Visual DIY Custom Studio (`src/sama_lcd/diy.py`, `src/sama_lcd/web_ui/`)**: interactive 480×480 circular drag-and-drop canvas with grid snapping, 8 widget types (metrics, static text, progress bars, arc gauges, sparklines, custom images/logos, cards/shapes, clocks), 5 bezel styles, simulated load sliders, JSON import/export, and one-click apply.
+- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler) and backlight brightness (`brightness: 85`), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` + `SetBrightness()` initialization (plus automatic re-wake after system suspend/resume), `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and `systemd --user` services.
 
 Device matching and permission rules target the verified SAMA XW360W hardware (`1d6b:0121` / `20080411` and `1a86:ca21` / `CT21INCH`). Support for every SAMA cooler model or USB firmware has not been established. Vendor theme images and fonts are not distributed.
 
@@ -312,8 +329,8 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
 PYTHONPATH=src:vendor/debian-deps/usr/lib/python3/dist-packages LD_LIBRARY_PATH=vendor/debian-deps/usr/lib/x86_64-linux-gnu .venv/bin/python -m unittest discover -s tests -v
 ```
 
-后续实机记录见 [HARDWARE](docs/HARDWARE.md) 和 [PROTOCOL](docs/PROTOCOL.md)。
+后续维护架构、AI 迭代指南与实机记录见 [ARCHITECTURE](docs/ARCHITECTURE.md)、[AGENTS](AGENTS.md)、[HARDWARE](docs/HARDWARE.md)、[PROTOCOL](docs/PROTOCOL.md) 和 [VALIDATION](docs/VALIDATION.md)。
 上游传输代码与许可证见 [vendor/turing_rev_c](vendor/turing_rev_c/README.md)。
 
-Further hardware notes are in [HARDWARE](docs/HARDWARE.md) and [PROTOCOL](docs/PROTOCOL.md).
+Further architecture, AI iteration guide, and hardware notes are in [ARCHITECTURE](docs/ARCHITECTURE.md), [AGENTS](AGENTS.md), [HARDWARE](docs/HARDWARE.md), [PROTOCOL](docs/PROTOCOL.md), and [VALIDATION](docs/VALIDATION.md).
 The upstream transport code and its license are in [vendor/turing_rev_c](vendor/turing_rev_c/README.md).

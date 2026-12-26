@@ -1,5 +1,5 @@
 [Unit]
-Description=SAMA XW360W LCD system monitor (Logo + CPU/GPU/Temp rotation)
+Description=SAMA XW360W LCD system monitor (Presets & DIY dashboard)
 After=graphical-session.target
 PartOf=graphical-session.target
 

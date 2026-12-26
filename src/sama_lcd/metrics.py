@@ -1,5 +1,6 @@
-"""CPU, GPU, and thermal metrics from Linux kernel interfaces and nvidia-smi."""
+"""CPU, GPU, memory, power, and thermal metrics from Linux kernel interfaces and nvidia-smi."""
 
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 import shutil
@@ -9,6 +10,8 @@ import time
 HWMON = Path("/sys/class/hwmon")
 DRM = Path("/sys/class/drm")
 PROC_STAT = Path("/proc/stat")
+PROC_MEMINFO = Path("/proc/meminfo")
+PROC_CPUINFO = Path("/proc/cpuinfo")
 POWERCAP = Path("/sys/class/powercap")
 
 
@@ -244,6 +247,53 @@ def gpu_metrics(drm_root: Path = DRM, hwmon_root: Path = HWMON, nvidia_smi: str 
     return sysfs if sysfs is not None else GpuMetrics()
 
 
+def memory_metrics(proc_meminfo: Path = PROC_MEMINFO) -> tuple[float | None, float | None, float | None]:
+    """Return (percent_used, used_gb, total_gb) from /proc/meminfo."""
+    try:
+        fields: dict[str, int] = {}
+        for line in proc_meminfo.read_text().splitlines():
+            if ":" not in line:
+                continue
+            key, rest = line.split(":", 1)
+            parts = rest.split()
+            if parts:
+                fields[key] = int(parts[0])
+        total_kb = fields.get("MemTotal")
+        avail_kb = fields.get("MemAvailable")
+        if not total_kb or avail_kb is None or total_kb <= 0:
+            return None, None, None
+        used_kb = max(0, total_kb - avail_kb)
+        pct = max(0.0, min(100.0, 100.0 * used_kb / total_kb))
+        gib = 1024.0 * 1024.0
+        return pct, used_kb / gib, total_kb / gib
+    except (OSError, ValueError):
+        return None, None, None
+
+
+def cpu_clock_mhz(proc_cpuinfo: Path = PROC_CPUINFO) -> float | None:
+    """Return average or first reported CPU clock in MHz."""
+    try:
+        readings = []
+        for line in proc_cpuinfo.read_text().splitlines():
+            if line.startswith("cpu MHz"):
+                readings.append(float(line.split(":", 1)[1].strip()))
+        if readings:
+            return sum(readings) / len(readings)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def disk_usage_percent(mount: str = "/") -> float | None:
+    try:
+        usage = shutil.disk_usage(mount)
+        if usage.total <= 0:
+            return None
+        return max(0.0, min(100.0, 100.0 * usage.used / usage.total))
+    except (OSError, ZeroDivisionError):
+        return None
+
+
 @dataclass(frozen=True)
 class SystemMetrics:
     cpu_temp: float | None = None
@@ -251,24 +301,64 @@ class SystemMetrics:
     gpu_temp: float | None = None
     gpu_load: float | None = None
     gpu_name: str | None = None
+    ram_percent: float | None = None
+    ram_used_gb: float | None = None
+    ram_total_gb: float | None = None
+    cpu_power_w: float | None = None
+    gpu_power_w: float | None = None
+    gpu_clock_mhz: float | None = None
+    gpu_mem_percent: float | None = None
+    cpu_clock_mhz: float | None = None
+    pump_rpm: int | None = None
+    disk_percent: float | None = None
 
 
 class MetricsSampler:
-    """Rate-limited CPU/GPU/temperature sampler for animation-rate render loops."""
+    """Rate-limited CPU/GPU/RAM/power/temperature sampler with rolling history."""
 
     def __init__(self, interval: float = 1.0, hwmon_root: Path = HWMON,
-                 proc_stat: Path = PROC_STAT, drm_root: Path = DRM):
+                 proc_stat: Path = PROC_STAT, drm_root: Path = DRM,
+                 history_len: int = 64):
         self.interval = max(0.2, float(interval))
         self.hwmon_root = hwmon_root
         self.proc_stat = proc_stat
         self.drm_root = drm_root
         self._prev_cpu: CpuTimes | None = None
+        self._power_sampler = CpuPackagePower()
         self._last_sampled: float | None = None
         self._cached = SystemMetrics()
+        self._history_len = max(8, int(history_len))
+        self._history: dict[str, deque[float]] = {
+            "cpu_load": deque(maxlen=self._history_len),
+            "gpu_load": deque(maxlen=self._history_len),
+            "cpu_temp": deque(maxlen=self._history_len),
+            "gpu_temp": deque(maxlen=self._history_len),
+            "ram_percent": deque(maxlen=self._history_len),
+        }
+
+    def set_interval(self, interval: float) -> None:
+        self.interval = max(0.2, float(interval))
+
+    @property
+    def history(self) -> dict[str, list[float]]:
+        return {k: list(v) for k, v in self._history.items()}
 
     def prime(self) -> None:
         """Capture an initial CPU jiffies snapshot so the first frame has a real CPU %."""
         self._prev_cpu = cpu_times(self.proc_stat)
+        self._power_sampler.sample()
+
+    def _record_history(self, metrics: SystemMetrics) -> None:
+        pairs = (
+            ("cpu_load", metrics.cpu_load),
+            ("gpu_load", metrics.gpu_load),
+            ("cpu_temp", metrics.cpu_temp),
+            ("gpu_temp", metrics.gpu_temp),
+            ("ram_percent", metrics.ram_percent),
+        )
+        for key, value in pairs:
+            if value is not None:
+                self._history[key].append(float(value))
 
     def sample(self, now: float | None = None, force: bool = False) -> SystemMetrics:
         now = time.monotonic() if now is None else now
@@ -282,13 +372,30 @@ class MetricsSampler:
 
         cpu_temp = tctl_celsius(self.hwmon_root)
         gpu = gpu_metrics(self.drm_root, self.hwmon_root)
+        ram_pct, ram_used, ram_total = memory_metrics()
+        cpu_pwr = self._power_sampler.sample(now)
+        clk_mhz = cpu_clock_mhz()
+        pump = cpu_opt_rpm(self.hwmon_root)
+        disk_pct = disk_usage_percent()
+
         self._cached = SystemMetrics(
             cpu_temp=cpu_temp,
             cpu_load=load,
             gpu_temp=gpu.temp_c,
             gpu_load=gpu.utilization,
             gpu_name=gpu.name,
+            ram_percent=ram_pct,
+            ram_used_gb=ram_used,
+            ram_total_gb=ram_total,
+            cpu_power_w=cpu_pwr,
+            gpu_power_w=gpu.power_w,
+            gpu_clock_mhz=gpu.clock_mhz,
+            gpu_mem_percent=gpu.memory_percent,
+            cpu_clock_mhz=clk_mhz,
+            pump_rpm=pump,
+            disk_percent=disk_pct,
         )
+        self._record_history(self._cached)
         self._last_sampled = now
         return self._cached
 

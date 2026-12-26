@@ -13,3 +13,4 @@ captures/*
 
 config.json
 .config-*.json
+user_data/

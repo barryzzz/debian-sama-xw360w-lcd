@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAMA XW360W 水冷屏管理中心</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="brand-status-dot"></div>
+        <div>
+          <h1>SAMA XW360W LCD</h1>
+          <span class="subtitle">水冷圆屏控制与 DIY 工作室</span>
+        </div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="presets">预设样式</button>
+        <button class="tab" data-tab="diy">DIY 编辑器</button>
+        <button class="tab" data-tab="display">刷新与显示</button>
+        <button class="tab" data-tab="service">服务与启动</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="metric-chip" id="top-metrics">CPU --°C · GPU --°C</div>
+        <div class="status-pill" id="top-service-pill">检查中…</div>
+        <button class="btn btn-sm btn-ghost" id="btn-quick-restart" title="重启水冷屏服务">重启服务</button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: Presets & Overview -->
+      <section class="tab-panel active" id="tab-presets">
+        <div class="presets-layout">
+          <aside class="card live-preview-card">
+            <div class="card-header">
+              <h2>当前屏幕实时预览</h2>
+              <span class="badge" id="current-style-badge">--</span>
+            </div>
+            <div class="lcd-bezel-frame">
+              <img id="live-preview-img" alt="当前屏幕预览" />
+            </div>
+            <div class="slide-switcher hidden" id="carousel-slide-bar">
+              <span>轮播页预览：</span>
+              <button class="btn btn-xs active" data-slide="cpu">CPU</button>
+              <button class="btn btn-xs" data-slide="gpu">GPU</button>
+              <button class="btn btn-xs" data-slide="temp">温度</button>
+            </div>
+            <div class="quick-telemetry" id="quick-telemetry"></div>
+          </aside>
+
+          <div class="presets-right">
+            <div class="card">
+              <div class="card-header">
+                <h2>预置默认样式（3 种布局）</h2>
+                <span class="hint">点击「应用样式」实时热切换，无需断开串口</span>
+              </div>
+              <div class="preset-grid" id="preset-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>我的自定义 DIY 布局</h2>
+                <button class="btn btn-sm btn-primary" id="btn-new-diy-from-overview">+ 新建 DIY 布局</button>
+              </div>
+              <div class="saved-diy-grid" id="saved-diy-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: DIY Visual Studio -->
+      <section class="tab-panel" id="tab-diy">
+        <div class="diy-toolbar card">
+          <div class="diy-toolbar-left">
+            <label class="inline-field">
+              <span>布局</span>
+              <select id="diy-layout-select"></select>
+            </label>
+            <input type="text" id="diy-layout-name" placeholder="布局名称" class="input-sm" />
+            <div class="btn-group">
+              <button class="btn btn-sm btn-ghost" id="btn-diy-tpl-starter">模板: 徽标屏</button>
+              <button class="btn btn-sm btn-ghost" id="btn-diy-tpl-cockpit">模板: 双弧</button>
+              <button class="btn btn-sm btn-ghost" id="btn-diy-tpl-cyber">模板: 赛博</button>
+              <button class="btn btn-sm btn-ghost" id="btn-diy-tpl-blank">空白画布</button>
+            </div>
+          </div>
+          <div class="diy-toolbar-right">
+            <button class="btn btn-sm btn-ghost" id="btn-diy-import">导入 JSON</button>
+            <button class="btn btn-sm btn-ghost" id="btn-diy-export">导出 JSON</button>
+            <input type="file" id="diy-import-file" accept=".json" class="hidden" />
+            <button class="btn btn-sm btn-secondary" id="btn-diy-save">保存</button>
+            <button class="btn btn-sm btn-primary" id="btn-diy-apply">保存并应用到水冷屏</button>
+          </div>
+        </div>
+
+        <div class="diy-workspace">
+          <!-- Left: Toolbox + Layers -->
+          <div class="diy-sidebar card">
+            <h3>添加组件</h3>
+            <div class="toolbox-grid">
+              <button class="tool-btn" data-add="metric">📊 指标数值</button>
+              <button class="tool-btn" data-add="text">🔤 静态文字</button>
+              <button class="tool-btn" data-add="bar">▬ 进度条</button>
+              <button class="tool-btn" data-add="arc">◠ 圆弧仪表</button>
+              <button class="tool-btn" data-add="sparkline">📈 趋势波形</button>
+              <button class="tool-btn" data-add="image">🖼 图片 Logo</button>
+              <button class="tool-btn" data-add="shape">▢ 卡片/线</button>
+              <button class="tool-btn" data-add="clock">🕒 时钟</button>
+            </div>
+
+            <div class="layers-header">
+              <h3>图层列表</h3>
+              <span class="hint" id="layer-count">0</span>
+            </div>
+            <div class="layer-list" id="diy-layer-list"></div>
+          </div>
+
+          <!-- Center: Interactive 480x480 Circular Canvas -->
+          <div class="diy-stage-col">
+            <div class="card diy-stage-card">
+              <div class="stage-controls">
+                <label class="checkbox-inline"><input type="checkbox" id="diy-show-guides" checked /> 参考线</label>
+                <label class="checkbox-inline"><input type="checkbox" id="diy-snap-grid" checked /> 网格吸附 (4px)</label>
+                <label class="checkbox-inline"><input type="checkbox" id="diy-sim-mode" /> 模拟负载测试</label>
+                <span class="hint" id="diy-cursor-coord">拖动元素调整位置 · 方向键微调</span>
+              </div>
+
+              <div class="diy-canvas-wrap" id="diy-canvas-wrap">
+                <img id="diy-preview-img" width="480" height="480" alt="DIY 预览" draggable="false" />
+                <div class="diy-guides" id="diy-guides"></div>
+                <div class="diy-overlay" id="diy-overlay"></div>
+              </div>
+
+              <div class="sim-panel hidden" id="diy-sim-panel">
+                <label>CPU 负载 <span id="sim-cpu-load-v">45%</span>
+                  <input type="range" id="sim-cpu-load" min="0" max="100" value="45" />
+                </label>
+                <label>CPU 温度 <span id="sim-cpu-temp-v">58°C</span>
+                  <input type="range" id="sim-cpu-temp" min="25" max="95" value="58" />
+                </label>
+                <label>GPU 负载 <span id="sim-gpu-load-v">72%</span>
+                  <input type="range" id="sim-gpu-load" min="0" max="100" value="72" />
+                </label>
+                <label>GPU 温度 <span id="sim-gpu-temp-v">64°C</span>
+                  <input type="range" id="sim-gpu-temp" min="25" max="95" value="64" />
+                </label>
+                <label>内存占用 <span id="sim-ram-v">54%</span>
+                  <input type="range" id="sim-ram" min="0" max="100" value="54" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Inspector -->
+          <div class="diy-inspector card">
+            <div class="inspector-tabs">
+              <button class="insp-tab active" data-insp="element">元素属性</button>
+              <button class="insp-tab" data-insp="canvas">画布与边框</button>
+            </div>
+            <div id="diy-inspector-element" class="inspector-body"></div>
+            <div id="diy-inspector-canvas" class="inspector-body hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Refresh & Display Settings -->
+      <section class="tab-panel" id="tab-display">
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>刷新频率与动画参数</h2>
+              <span class="hint">修改后保存即可热更新到正在运行的水冷屏</span>
+            </div>
+            <form id="form-display-settings" class="form-stack">
+              <div class="form-row">
+                <label for="cfg-sample-interval">
+                  传感器采样刷新间隔（秒）
+                  <small>控制 CPU/GPU/温度采样与画面数据刷新频率，越小越实时</small>
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-sample-interval" min="0.25" max="5" step="0.25" />
+                  <span class="val-pill" id="cfg-sample-interval-val">1.0s</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-fps">
+                  局部动画刷新帧率（FPS）
+                  <small>用于轮播切页过渡与 Logo 扫光动画，硬件建议 12~18 FPS</small>
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-fps" min="2" max="24" step="1" />
+                  <span class="val-pill" id="cfg-fps-val">18 FPS</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-slide-seconds">
+                  轮播每页停留时长（秒）
+                  <small>适用于「品牌徽标轮播」样式</small>
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-slide-seconds" min="1.5" max="20" step="0.5" />
+                  <span class="val-pill" id="cfg-slide-seconds-val">4.0s</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-transition-seconds">
+                  轮播切页动画时长（秒）
+                  <small>设为 0 可关闭平滑过渡直接切页</small>
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-transition-seconds" min="0" max="1.2" step="0.05" />
+                  <span class="val-pill" id="cfg-transition-seconds-val">0.45s</span>
+                </div>
+              </div>
+
+              <div class="form-row switch-row">
+                <label for="cfg-sheen">
+                  Logo 斜向扫光动画
+                  <small>在品牌徽标轮播模式中启用柔边扫光</small>
+                </label>
+                <input type="checkbox" id="cfg-sheen" class="toggle" />
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-sweep">
+                  扫光时长（秒）
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-sweep" min="0.2" max="3.0" step="0.1" />
+                  <span class="val-pill" id="cfg-sweep-val">1.0s</span>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>屏幕硬件与素材配置</h2>
+            </div>
+            <div class="form-stack">
+              <div class="form-row">
+                <label for="cfg-brightness">
+                  屏幕背光亮度（0–100%）
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-brightness" min="0" max="100" step="1" />
+                  <span class="val-pill" id="cfg-brightness-val">85%</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label>屏幕安装方向</label>
+                <div class="orientation-grid" id="cfg-orientation-group">
+                  <button type="button" class="orient-btn" data-orient="portrait">竖屏 (portrait)</button>
+                  <button type="button" class="orient-btn" data-orient="landscape">横屏 (landscape)</button>
+                  <button type="button" class="orient-btn" data-orient="reverse-portrait">反向竖屏</button>
+                  <button type="button" class="orient-btn" data-orient="reverse-landscape">反向横屏</button>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-logo">默认 Logo 图片</label>
+                <div class="inline-actions">
+                  <select id="cfg-logo"></select>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-upload-logo">上传图片</button>
+                  <input type="file" id="upload-asset-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button class="btn btn-primary" id="btn-save-display">保存并热生效</button>
+                <button class="btn btn-secondary" id="btn-save-display-restart">保存并重启服务</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Service & Startup Configuration -->
+      <section class="tab-panel" id="tab-service">
+        <div class="service-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>systemd 用户服务控制</h2>
+              <button class="btn btn-sm btn-ghost" id="btn-install-services">安装/同步服务文件</button>
+            </div>
+            <div class="service-cards" id="service-cards"></div>
+            <div class="hardware-box" id="hardware-box"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>服务启动相关配置</h2>
+            </div>
+            <div class="form-stack">
+              <div class="form-row switch-row">
+                <label for="cfg-wake-resume">
+                  休眠恢复自动唤醒并点亮背光
+                  <small>系统从挂起恢复后重新发送 ScreenOn 与亮度设置</small>
+                </label>
+                <input type="checkbox" id="cfg-wake-resume" class="toggle" />
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-startup-delay">
+                  服务启动延迟（秒）
+                  <small>开机 USB 枚举较慢时可设置 2~10 秒缓冲</small>
+                </label>
+                <div class="slider-pair">
+                  <input type="range" id="cfg-startup-delay" min="0" max="30" step="1" />
+                  <span class="val-pill" id="cfg-startup-delay-val">0s</span>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-log-level">日志输出级别</label>
+                <select id="cfg-log-level">
+                  <option value="DEBUG">DEBUG（详细调试）</option>
+                  <option value="INFO">INFO（标准运行）</option>
+                  <option value="WARNING">WARNING（仅警告与错误）</option>
+                  <option value="ERROR">ERROR（仅错误）</option>
+                </select>
+              </div>
+
+              <div class="form-row">
+                <label for="cfg-manager-port">
+                  本地管理服务端口
+                  <small>修改端口需重启托盘服务后生效</small>
+                </label>
+                <input type="number" id="cfg-manager-port" min="1024" max="65535" class="input-sm" />
+              </div>
+
+              <div class="form-actions">
+                <button class="btn btn-primary" id="btn-save-startup">保存启动配置</button>
+                <button class="btn btn-secondary" id="btn-save-startup-restart">保存并重启水冷屏服务</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card logs-card">
+            <div class="card-header">
+              <h2>运行日志（journalctl --user）</h2>
+              <div class="inline-actions">
+                <select id="log-unit-select">
+                  <option value="sama-xw360w-lcd.service">水冷屏服务</option>
+                  <option value="sama-xw360w-lcd-tray.service">托盘服务</option>
+                </select>
+                <button class="btn btn-sm btn-ghost" id="btn-refresh-logs">刷新日志</button>
+              </div>
+            </div>
+            <pre class="log-viewer" id="log-viewer">加载日志中…</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

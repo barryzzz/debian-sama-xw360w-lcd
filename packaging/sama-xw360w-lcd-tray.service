@@ -1,0 +1,16 @@
+[Unit]
+Description=SAMA XW360W LCD system tray & management console
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/lishoulin/Work/debian-sama-xw360w-lcd
+ExecStart=/home/lishoulin/Work/debian-sama-xw360w-lcd/tray.sh
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,35 +1,35 @@
-# 发布检查 / Publication checks
+# 发布检查 / Publication & Iteration Checks
 
-日期 / Date: 2026-10-22
+最近验证日期 / Latest verification: 2026-12-26 (v0.2.0)
 
-- 目标平台 / Target: Debian Linux; validated on Debian 13.7 with the SAMA XW360W 480×480 screen.
-- 离线测试 / Offline tests: 15 tests passed (CPU metrics, package energy accounting, CPU_Opt sensor selection, theme text and charts, and bounded startup HELLO retries).
-- 检查 / Checks: local documentation links, example JSON configuration, shell syntax, and `git diff --check` passed.
-- 发布内容 / Public source: application, tests, documentation, installer examples, third-party transport/parser code, and their license notices.
-- 本机内容 / Local files: `config.json`, `.venv/`, extracted Debian dependencies, downloaded `.deb` packages, logs, previews, captures, and imported official theme assets are excluded from the current Git tree.
-- 默认配置 / Default: copy `config.example.json` to `config.json`; the example uses the simple display and requires no vendor theme assets.
+- 目标平台 / Target: Omarchy (Arch Linux) & Debian Linux; validated with the SAMA XW360W 480×480 circular screen (`chs_5inch.dev1_rom1.88`, ROM=88).
+- 离线测试 / Offline & Integration tests: **37 tests passed** (1 skipped: unimported proprietary official Windows theme assets), covering:
+  - CPU/GPU/RAM/RAPL power/pump sensor metrics & rolling history (`test_metrics.py`)
+  - Startup HELLO retry guard, backlight init & CT21INCH wake (`test_startup.py`)
+  - Logo carousel dashboard partial regions & transitions (`test_dashboard.py`, `test_animation.py`)
+  - Official `.turtheme` compatibility (`test_official.py`)
+  - Config schema normalization, 3 preset styles (`logo_carousel` / `dual_arc_cockpit` / `cyber_hud_grid`), DIY custom layout engine & persistence, config hot-reload watcher, local HTTP management REST/PNG APIs, asset upload, and SNI/DBusMenu tray introspection XML & ARGB icon generation (`test_iteration.py`)
+- 静态与语法检查 / Static checks: `py_compile`, `node --check src/sama_lcd/web_ui/app.js`, system Python `gi.repository.Gio.DBusNodeInfo` XML parsing, and `git diff --check` all passed.
+- 视觉预览验收 / Visual preview checks: 480×480 PNG offline previews verified for all 3 preset styles and DIY starter layout inside circular safe radius (`≤ 212px`).
+- 本机排除内容 / Local excluded files: `config.json`, `user_data/` (saved DIY layouts & uploaded images), `.venv/`, `vendor/debian-deps/`, logs, previews, captures, and imported official theme assets are excluded via `.gitignore`.
 
 ## 复现测试 / Reproduce tests
 
-After preparing the local dependencies as described in the README:
-
 ```sh
+# Omarchy / Arch Linux (.venv)
+PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+node --check src/sama_lcd/web_ui/app.js
+
+# Debian (offline vendor/debian-deps)
 PYTHONPATH=src:vendor/debian-deps/usr/lib/python3/dist-packages \
 LD_LIBRARY_PATH=vendor/debian-deps/usr/lib/x86_64-linux-gnu \
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-These are offline tests; they do not establish additional real-device compatibility.
-Existing device observations and remaining boot/reconnect checks are recorded in
-[HARDWARE](HARDWARE.md), [PROTOCOL](PROTOCOL.md), and [STAGES](STAGES.md).
+These are offline unit and localhost integration tests; hardware USB behavior and
+setup notes are documented in [HARDWARE](HARDWARE.md), [PROTOCOL](PROTOCOL.md),
+[STAGES](STAGES.md), and [ARCHITECTURE](ARCHITECTURE.md).
 
 ## 保留运行目录 / Keep the runtime directory
 
-本机的用户服务直接运行项目内的 `run.sh`，主题选择器也读取此目录的本机素材。
-上传 GitHub 后仍需保留本地项目、虚拟环境、提取依赖和个人配置，才能继续使用
-当前已配置的屏幕服务。
-
-The installed user service executes `run.sh` from this project directory. The theme
-picker reads local assets here as well. Keep the project, local environment,
-extracted dependencies, and personal configuration to continue using the current
-screen service after publishing the source to GitHub.
+`sama-xw360w-lcd.service` 与 `sama-xw360w-lcd-tray.service` 直接执行本仓库下的 `run.sh` 和 `tray.sh`，用户配置 `config.json` 与 DIY 数据 `user_data/` 也保存在仓库目录中。推送或发布仓库后请保留本地目录及 `.venv`。
