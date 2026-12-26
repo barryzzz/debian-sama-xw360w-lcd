@@ -1,336 +1,252 @@
-# SAMA XW360W LCD (Omarchy / Arch & Debian) / 先马 CPU 水冷屏应用
+# SAMA XW360W LCD — 先马水冷圆屏 Linux 驱动、托盘与 DIY 管理控制台
 
-[中文说明](#中文说明) · [Omarchy 适配说明](#omarchy-适配说明) · [English](#english) · [本地运行 / Local run](#本地运行)
+[显示效果图](#显示效果图一览) · [管理页面与 DIY 截图](#管理控制台与-diy-编辑器预览) · [配置功能详解](#配置功能详解) · [快速安装与部署](#快速安装与部署) · [常用命令](#常用-cli-命令) · [English Summary](#english-summary)
 
-## 中文说明
+**面向 Linux（主维护于 Omarchy / Arch Linux，兼容 Debian）的先马 SAMA XW360W 2.1 英寸 480×480 圆形水冷屏应用。**
+提供受 USB 身份保护的 Turing rev C 串口守护服务、标准 Linux 系统托盘（左键直达管理页）、零额外依赖本地 Web 管理控制台、**3 套预置默认样式**、**480×480 可视化 DIY 编辑器**，以及修改后即时生效的 **配置热重载** 能力。
 
-**用于在 Linux（Omarchy / Arch Linux 与 Debian）下驱动先马 SAMA XW360W CPU 水冷 480×480 液晶圆屏的 Python 应用。**
-本仓库基于上游 [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd) 扩展，已完成 **Omarchy（Arch Linux）** 深度适配：支持冷头方向配置、Intel/AMD CPU 温度与 NVIDIA/DRM GPU 监控、休眠自动唤醒，以及基于 Omarchy About Logo 的 **CPU 使用率 / GPU 利用率 / 温度信息高帧率平滑轮播仪表盘**（局部刷新实测约 17.6 FPS），同时也保留对原 Debian 环境、简洁界面与本地官方主题的兼容。
+> **安全边界**：本程序仅与经 `by-id` + `sysfs`（VID/PID/序列号/接口 `00`/`cdc_acm`）严格核验的 SAMA XW360W 显示口（`1d6b:0121`）与休眠唤醒口（`1a86:ca21`）通信，不触碰其他串口，不修改水泵、风扇或固件设置。
 
-这是社区项目。目前的设备匹配和权限示例针对已验证的 SAMA XW360W（Turing rev C 兼容屏）硬件；不代表所有先马水冷型号或 USB 固件均兼容。
+---
 
-<a id="omarchy-适配说明"></a>
-## Omarchy（Arch Linux）适配说明 / Omarchy (Arch Linux) Adaptation
+## 显示效果图一览
 
-### 已验证水冷与本机环境 / Validated Hardware & Environment
+内置 **3 套不同布局风格的预置样式**，外加完全自由组合的 **DIY 自定义模式**（以下均为本程序渲染器离线输出的 480×480 实机圆屏画面）：
 
-| 项目 | 实机验证信息 |
-| --- | --- |
-| 适配水冷型号 | **先马 SAMA XW360W**（2.1 英寸 480×480 IPS 圆屏，Turing rev C 协议，HELLO 应答 `chs_5inch.dev1_rom1.88`，ROM=88） |
-| 屏幕 USB 接口 | 内置 USB 2.0 Hub 暴露两个 `cdc_acm` 串口：<br>• 显示口：`1d6b:0121`，序列号 `20080411`（`/dev/serial/by-id/usb-Android_Android_20080411-if00`）<br>• 唤醒口：`1a86:ca21`，序列号 `CT21INCH`（`/dev/serial/by-id/usb-Turing_UsbMonitor_CT21INCH-if00`） |
-| 操作系统 | **Omarchy（Arch Linux）**，已验证内核 `7.2.15-1-omarchy` / `7.3.8-4-omarchy`，Python 3.14 `.venv` |
-| CPU / GPU 传感器 | Intel Core i5-13600KF（`coretemp` `Package id 0` + `/proc/stat`；优先兼容 AMD `k10temp`/`zenpower`）<br>NVIDIA GeForce RTX 4070 Ti SUPER（`nvidia-smi` 实时温度与利用率；无 NVIDIA 时回退 Linux DRM/hwmon sysfs） |
-| 屏幕安装方向 | 支持 `landscape` / `portrait` / `reverse-landscape` / `reverse-portrait`（本机冷头实测为 `portrait`） |
+| 预设 1：品牌徽标轮播 (`logo_carousel`) | 预设 2：双弧仪表驾驶舱 (`dual_arc_cockpit`) | 预设 3：赛博四象限矩阵 (`cyber_hud_grid`) | 自定义 DIY 示例 (`custom`) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/preset-logo-carousel.png" width="200" alt="品牌徽标轮播" /> | <img src="docs/images/preset-dual-arc-cockpit.png" width="200" alt="双弧仪表驾驶舱" /> | <img src="docs/images/preset-cyber-hud-grid.png" width="200" alt="赛博四象限矩阵" /> | <img src="docs/images/diy-custom-preview.png" width="200" alt="自定义 DIY 效果" /> |
+| 上半区居中 Logo + 斜向柔光扫光，下半区以 **~17.6 FPS 局部刷新** 平滑轮播 CPU / GPU / 温度 | 左右对称 CPU / GPU 弧形刻度表 + 顶部实时时钟日期 + 中央双温度核心读数 + 底部内存与功耗条 | 四段式霓虹战术外环 + 秒级时钟 + 2×2 暗色玻璃指标卡片 + 底部双曲线实时负载波形图 | 自由组合图片/Logo、数值、进度条、圆弧、波形、时钟与 5 种圆屏表圈，所见即所得 |
 
-### 在 Omarchy 上完成的适配与优化 / Key Changes & Optimizations
+---
 
-1. **系统托盘服务与本地可视化管理控制台**（`src/sama_lcd/tray.py`、`src/sama_lcd/web_server.py`、`tray.sh`）
-   - 基于标准 `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` 实现轻量系统托盘服务（兼容 Omarchy Quickshell / Waybar / KDE / GNOME），图标状态环实时反馈水冷屏运行状态；**左键点击托盘图标即可直接进入管理页面**，右键菜单支持快速切换样式与启停服务。
-   - 管理页面提供完整的**刷新频率配置**（传感器采样间隔、局部动画帧率 FPS、轮播时长、过渡动画、扫光开关）、**屏幕硬件参数**（亮度、安装方向、Logo 上传）以及**服务启动与运维配置**（systemd 用户服务启停/重启、登录自启开关、一键安装同步 unit 文件、开机延迟启动、休眠自动唤醒开关、日志级别与实时 `journalctl` 日志查看）。
-   - 主显示服务 `sama_lcd.app` 支持 **`config.json` 与 DIY 布局文件热重载**：在管理页面修改样式、亮度或刷新间隔后无需断开串口即可实时生效。
-2. **3 种预置默认样式 + 可视化 DIY 自定义编辑器**（`src/sama_lcd/styles.py`、`src/sama_lcd/diy.py`）
-   - **预设 1 — 品牌徽标轮播（`logo_carousel`）**：上半区展示 Omarchy Logo 并叠加斜向扫光动画，下半区以 ~18 FPS 局部刷新平滑轮播 `CPU LOAD` → `GPU LOAD` → `TEMPERATURE`。
-   - **预设 2 — 双弧仪表驾驶舱（`dual_arc_cockpit`）**：左右对称 CPU / GPU 弧形刻度仪表盘 + 顶部实时时钟日期 + 中央 CPU/GPU 双温度大字读数 + 底部内存与功耗/水泵胶囊条，一屏全览关键状态。
-   - **预设 3 — 赛博四象限矩阵（`cyber_hud_grid`）**：战术分段霓虹圆环 + 顶部秒级时钟 + 2×2 暗色玻璃数据卡片（CPU / GPU / 内存 / 功耗频率）+ 底部 CPU/GPU 双曲线实时负载波形图。
-   - **自定义 DIY 工作室**：支持 480×480 圆屏所见即所得鼠标拖拽排版、参考线与网格吸附、8 类组件（指标数值 / 静态文字 / 进度条 / 圆弧仪表 / 趋势波形 / 自定义图片 / 卡片与分割线 / 数字或指针时钟）、自定义背景图与 5 种表圈样式、模拟高温高负载预览、JSON 导入导出，以及一键保存并应用到水冷屏。
-3. **局部刷新加速至 ~17.6 FPS**（`src/sama_lcd/transport.py`、`src/sama_lcd/app.py`）
-   - 首帧同步完整 480×480 画面后，切页过渡（共享轴左移淡出 + 右移缓动淡入）与 Logo 扫光均通过 rev C `UPDATE_BITMAP` 仅刷新局部区域（`312×156` / `216×224`），单帧约 **56 ms（约 17.6 FPS）**，较全屏刷新（约 `342 ms` / 2.9 FPS）提速约 6 倍；静止且读数未变化时跳过串口写入。
-3. **休眠自动唤醒与冷启动稳定化**（`src/sama_lcd/discovery.py`、`src/sama_lcd/transport.py`）
-   - 移除仅针对原 Debian 机器 LG 显示器的 `ttyACM0` 硬拒绝，保留完整的 by-id + sysfs（VID/PID/序列号/接口 00/`cdc_acm`）校验。
-   - 连接后自动发送 `ScreenOn()`（`STOP_VIDEO` + `STOP_MEDIA`）并调用 `SetBrightness()`（默认 `85`，可在 `config.json` 或 `--brightness` 调整）主动点亮背光，避免冷启动或系统休眠恢复后串口正常收图但背光熄灭；当显示口 `1d6b:0121` 处于休眠断连状态时，自动通过 `CT21INCH`（`1a86:ca21`）唤醒口拉起显示板。
-   - 增加 `SIGTERM` 优雅退出处理，停止或重启 systemd 服务时干净关闭串口。
-4. **字体、采样与运行环境适配**（`src/sama_lcd/metrics.py`、`src/sama_lcd/render.py`、`run.sh`）
-   - `MetricsSampler` 按 1 秒间隔缓存 CPU/GPU/温度采样并在启动前预采样，避免高频动画重复调用 `nvidia-smi` 并消除首帧 `CPU=--%` 闪烁；`nvidia-smi` 按字段容错 `[N/A]`。
-   - 字体回退链适配 Arch/Omarchy，优先使用 `JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans` / `LiberationSans` / `DejaVuSans`。
-   - `run.sh` 自动兼容 `.venv` 与 Debian 离线 `vendor/debian-deps` 目录，并通过 `exec` 直接启动进程。
+## 管理控制台与 DIY 编辑器预览
 
-### Omarchy 快速开始与常驻部署 / Omarchy Quick Start & Systemd Service
+启动系统托盘服务后，状态栏会显示实时圆环托盘图标（绿=运行中 / 琥珀=未启动 / 红=异常）：
+- **左键点击托盘图标**：直接打开本地管理控制台（优先以 Chromium `--app` 独立窗口打开，否则使用默认浏览器）
+- **右键托盘菜单**：一键切换 3 套预设或自定义 DIY、启动/重启/停止水冷屏服务、切换登录自启
+
+### 1. 预设样式总览与实时圆屏预览
+左侧实时同步当前水冷屏画面与本机传感读数，右侧一键切换 3 套预置样式或基于任意预设克隆进入 DIY 编辑：
+
+![预设样式与实时预览](docs/images/web-manager-presets.png)
+
+### 2. 可视化 DIY 工作室
+480×480 圆屏画布直接由服务端 Pillow 引擎实时渲染（与实体水冷屏像素完全一致），支持鼠标拖拽定位、中心参考线与 4px 网格吸附、方向键像素微调、模拟高温高负载测试滑块、上传自定义背景/Logo 及 JSON 导入导出：
+
+![DIY 可视化编辑器](docs/images/web-manager-diy.png)
+
+### 3. 刷新频率与屏幕硬件配置
+统一管理传感器采样间隔、动画刷新帧率（FPS）、轮播停留/过渡时长、扫光动画、背光亮度、4 向屏幕安装方向与默认 Logo，保存即可热生效：
+
+![刷新频率与显示配置](docs/images/web-manager-display.png)
+
+### 4. systemd 服务控制、启动配置与日志监控
+图形化启停/重启水冷屏主服务与托盘服务、切换登录开机自启、一键安装同步 unit 文件、配置开机启动延迟与休眠自动唤醒，并内嵌实时 USB 硬件核验与 `journalctl --user` 日志视图：
+
+![服务与启动配置](docs/images/web-manager-service.png)
+
+---
+
+## 配置功能详解
+
+项目运行配置保存在仓库根目录的 `config.json`（个人配置已排除 Git，模板见 [`config.example.json`](config.example.json)）。
+既可以在 **Web 管理页面** 中图形化修改，也可以手动编辑 `config.json`——主显示服务 `sama-xw360w-lcd.service` 会每隔 `0.35s` 自动监听 `config.json` 与当前 DIY 布局文件的变更并**热重载生效**，无需断开串口。
+
+### 1. 样式与屏幕硬件配置
+
+| 配置项 | 默认值 | 可选值 / 范围 | 支持热重载 | 说明 |
+| --- | --- | --- | :---: | --- |
+| `style` | `"logo_carousel"` | `logo_carousel` / `dual_arc_cockpit` / `cyber_hud_grid` / `custom` / `official` / `simple` | ✅ | 当前激活的显示样式模式 |
+| `custom_layout` | `null` | `user_data/layouts/` 中的布局 ID | ✅ | `style` 为 `custom` 时加载的自定义 DIY 布局 |
+| `brightness` | `85` | `0` ~ `100` | ✅ | 屏幕背光亮度百分比，变更后自动下发 `SetBrightness()` |
+| `orientation` | `"portrait"` | `portrait` / `landscape` / `reverse-portrait` / `reverse-landscape` | ✅ | 屏幕物理安装方向（本机 SAMA XW360W 实测为 `portrait`） |
+| `logo` | `"assets/about-logo.png"` | 相对仓库路径或绝对路径 | ✅ | `logo_carousel` 样式使用的顶部 Logo 图片（支持页面上传） |
+| `background` | `null` | 图片路径或 `null` | ✅ | `simple` 极简回退模式的可选背景图 |
+| `theme` | `null` | 本地官方主题 ID 或 `null` | ✅ | `official` 模式下使用的已导入官方 `.turtheme` ID |
+
+### 2. 刷新频率与动画参数配置
+
+| 配置项 | 默认值 | 可选值 / 范围 | 支持热重载 | 说明 |
+| --- | --- | --- | :---: | --- |
+| `sample_interval` | `1.0` | `0.25` ~ `10.0`（秒） | ✅ | CPU/GPU/温度/内存/功耗采样与画面数据刷新间隔；越小越实时 |
+| `fps` | `18.0` | `1.0` ~ `24.0` | ✅ | 局部刷新动画目标帧率（轮播切页过渡与扫光），硬件推荐 `12 ~ 18` |
+| `slide_seconds` | `4.0` | `1.0` ~ `60.0`（秒） | ✅ | `logo_carousel` 模式下每页轮播停留时长 |
+| `transition_seconds` | `0.45` | `0.0` ~ `2.0`（秒） | ✅ | `logo_carousel` 切页共享轴滑动淡入淡出时长；设为 `0` 直接切换 |
+| `sheen` | `true` | `true` / `false` | ✅ | 是否开启 `logo_carousel` 的 Logo 斜向柔光扫光动画 |
+| `sweep` | `1.0` | `0.0` ~ `5.0`（秒） | ✅ | 单次 Logo 扫光动画持续时长 |
+
+### 3. 服务启动与运维配置
+
+| 配置项 | 默认值 | 可选值 / 范围 | 支持热重载 | 说明 |
+| --- | --- | --- | :---: | --- |
+| `wake_on_resume` | `true` | `true` / `false` | ✅ | 检测到系统从挂起/休眠恢复时，自动重新执行 `ScreenOn()` + `SetBrightness()` 点亮背光 |
+| `startup_delay` | `0.0` | `0.0` ~ `60.0`（秒） | 重启生效 | 主显示服务启动时的等待缓冲时间（开机 USB 枚举较慢时建议设 `2 ~ 5` 秒） |
+| `log_level` | `"INFO"` | `DEBUG` / `INFO` / `WARNING` / `ERROR` | ✅ | 服务运行日志级别（在管理页面日志面板或 `journalctl --user` 中查看） |
+| `manager_host` | `"127.0.0.1"` | IP 地址 | 重启托盘 | 本地管理后台监听地址，默认仅限本机访问确保安全 |
+| `manager_port` | `18360` | `1024` ~ `65535` | 重启托盘 | 本地 Web 管理页面与 REST API 监听端口 |
+| `auto_apply` | `true` | `true` / `false` | ✅ | 管理页面切换样式或保存 DIY 后是否即时生效 |
+
+<details>
+<summary>展开查看完整 <code>config.example.json</code> 示例</summary>
+
+```json
+{
+  "style": "logo_carousel",
+  "custom_layout": null,
+  "logo": "assets/about-logo.png",
+  "background": null,
+  "theme": null,
+  "orientation": "portrait",
+  "brightness": 85,
+  "sample_interval": 1.0,
+  "slide_seconds": 4.0,
+  "transition_seconds": 0.45,
+  "sheen": true,
+  "fps": 18.0,
+  "sweep": 1.0,
+  "wake_on_resume": true,
+  "startup_delay": 0.0,
+  "log_level": "INFO",
+  "manager_host": "127.0.0.1",
+  "manager_port": 18360,
+  "auto_apply": true
+}
+```
+
+</details>
+
+### 4. DIY 自定义编辑能力清单
+
+DIY 布局以声明式 JSON 保存在 `user_data/layouts/<id>.json`，上传图片素材保存在 `user_data/uploads/`（均已排除 Git）：
+
+- **画布与表圈**：自定义背景底色、上传背景图片与透明度、内容圆形安全区裁切、5 种圆屏表圈（`无边框` / `简约单环` / `双层表圈` / `仪表刻度环` / `霓虹发光环`）及自定义表圈颜色与宽度。
+- **8 类可视化组件**：
+  1. `metric`（指标数值，支持前缀、单位独立字号、高温/高负载自动变色）
+  2. `text`（静态文字，支持圆角胶囊标签背景）
+  3. `bar`（圆角进度条，支持动态阈值变色）
+  4. `arc`（可调半径/起止角/扫过角的圆弧仪表盘）
+  5. `sparkline`（实时滚动历史趋势波形图）
+  6. `image`（自定义 Logo / 贴纸上传，支持保持宽高比与圆形头像裁切）
+  7. `shape`（圆角玻璃卡片、分割线、装饰圆）
+  8. `clock`（数字时钟或模拟指针表盘，可选秒针）
+- **18 种内置实时数据源**：`cpu_load`、`cpu_temp`、`gpu_load`、`gpu_temp`、`ram_percent`、`ram_used_gb`、`cpu_power_w`、`gpu_power_w`、`gpu_clock_mhz`、`gpu_mem_percent`、`cpu_clock_mhz`、`pump_rpm`、`disk_percent`、`time_hm`、`time_hms`、`date_md`、`date_ymd`、`weekday`。
+
+---
+
+## 快速安装与部署
+
+### 环境要求
+
+- **Python 3.11+**（运行环境：`.venv` 内仅需 `pyserial`、`Pillow`、`numpy` 三个依赖，Web 管理后台与 DIY 编辑器零新增第三方依赖）
+- **系统托盘依赖**：系统 Python 3 附带 PyGObject（Arch/Omarchy：`python-gobject`，Debian：`python3-gi`），支持任意 `StatusNotifierItem` 桌面状态栏（Quickshell / Waybar / KDE Plasma / GNOME AppIndicator）
+
+### 安装步骤（Omarchy / Arch Linux & Debian 通用）
 
 ```sh
-# 1. 创建本地虚拟环境并安装依赖
+# 1. 克隆仓库并准备本地虚拟环境
+git clone git@github.com:barryzzz/debian-sama-xw360w-lcd.git
+cd debian-sama-xw360w-lcd
 python3 -m venv .venv
 .venv/bin/pip install 'pyserial>=3.5,<4' 'Pillow>=11,<13' 'numpy>=2,<3'
 
-# 2. 复制配置（默认已启用 portrait 方向与 assets/about-logo.png 轮播布局）
+# 2. 初始化个人配置文件
 cp config.example.json config.json
 
-# （可选）从本机 Omarchy About 重新生成 Logo
-.venv/bin/python tools/render_about_logo.py ~/.config/omarchy/branding/about.txt assets/about-logo.png
-
-# 3. 离线检测与预览（不写串口）
+# 3. 离线检测 USB 设备与传感器（只读，不写串口）
 ./run.sh detect
-./run.sh preview --slide all --output preview.png
 
 # 4. 安装精确匹配的 udev 规则（同时放行显示口 1d6b:0121 与唤醒口 1a86:ca21）
 sudo cp packaging/70-sama-xw360w-lcd.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger --action=add --settle -s tty
 
-# 5. 前台试运行（可按需传 --slide-seconds / --transition-seconds / --no-sheen / --orientation）
-./run.sh run
-
-# 6. 启用图形登录常驻用户服务与系统托盘服务（启动前请先 Ctrl+C 停止前台进程）
-mkdir -p ~/.config/systemd/user
+# 5. 安装并启用水冷屏主服务 + 系统托盘服务（登录后自动启动）
+mkdir -p ~/.config/systemd/user ~/.local/share/applications
 ln -sf "$PWD/packaging/sama-xw360w-lcd.service" ~/.config/systemd/user/sama-xw360w-lcd.service
 ln -sf "$PWD/packaging/sama-xw360w-lcd-tray.service" ~/.config/systemd/user/sama-xw360w-lcd-tray.service
+ln -sf "$PWD/packaging/sama-xw360w-lcd-manager.desktop" ~/.local/share/applications/sama-xw360w-lcd-manager.desktop
 systemctl --user daemon-reload
 systemctl --user enable --now sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
 ```
 
-常用调试命令：
+> 也可以先执行 `./run.sh web --open` 打开管理页面，在 **「服务与启动」** 标签页中点击 **「安装/同步服务文件」** 自动按当前仓库路径写入 systemd 用户服务。
+
+### 停止与完整回退
 
 ```sh
-./tray.sh                                            # 前台启动系统托盘服务（左键打开管理页面）
-./run.sh web --open                                  # 直接启动并打开 Web 管理页面 / DIY 编辑器
-./run.sh styles                                      # 列出 3 个预置样式及自定义 DIY 布局
-./run.sh preview --style dual_arc_cockpit            # 离线预览「双弧仪表驾驶舱」样式
-./run.sh preview --style cyber_hud_grid              # 离线预览「赛博四象限矩阵」样式
-./run.sh show-image assets/about-logo.png            # 发送静态 480×480 图片
-./run.sh animate assets/about-logo.png               # 仅播放 Logo 扫光动画
-./run.sh run --no-logo                               # 回退到原简洁画面或官方主题
-systemctl --user status sama-xw360w-lcd.service      # 查看常驻服务状态
-systemctl --user status sama-xw360w-lcd-tray.service # 查看托盘服务状态
-journalctl --user -u sama-xw360w-lcd.service -f      # 实时查看服务日志
+systemctl --user disable --now sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
+rm -f ~/.config/systemd/user/sama-xw360w-lcd.service \
+      ~/.config/systemd/user/sama-xw360w-lcd-tray.service \
+      ~/.local/share/applications/sama-xw360w-lcd-manager.desktop
+systemctl --user daemon-reload
 ```
 
-## English
+更多部署细节与 Debian 离线包回退步骤见 [`packaging/README.md`](packaging/README.md) 与 [`docs/DEPENDENCIES.md`](docs/DEPENDENCIES.md)。
 
-**A Linux application (Omarchy / Arch Linux & Debian) for the 480×480 circular LCD on SAMA XW360W CPU liquid coolers.**
-Built on top of [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd), this fork adds full **Omarchy (Arch Linux)** adaptation for the **SAMA XW360W** (`chs_5inch.dev1_rom1.88`, Turing rev C protocol), validated on Intel Core i5-13600KF (`coretemp`) and NVIDIA GeForce RTX 4070 Ti SUPER (`nvidia-smi`, with Linux DRM/hwmon fallback).
+---
 
-Key additions beyond the Debian baseline:
-- **System Tray Service & Web Management Console (`src/sama_lcd/tray.py`, `src/sama_lcd/web_server.py`)**: standard `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` tray icon (left-click opens the local management UI, right-click switches styles and controls the systemd user service). Manage refresh interval, animation FPS, brightness, orientation, startup delay, wake-on-resume, log level, autostart, and live `journalctl` logs—with live `config.json` hot-reload.
-- **3 Distinct Built-in Preset Styles (`src/sama_lcd/styles.py`, `src/sama_lcd/dashboard.py`)**:
-  1. `logo_carousel` — Omarchy Logo + diagonal sheen with ~17.6 FPS partial-update rotating `CPU LOAD` / `GPU LOAD` / `TEMPERATURE` panels.
-  2. `dual_arc_cockpit` — symmetric left/right CPU & GPU arc gauges with radial ticks, digital clock, dual large temp readouts, and RAM/power capsule.
-  3. `cyber_hud_grid` — tactical 4-quadrant neon ring, live clock, 2×2 dark-glass telemetry cards (CPU/GPU/RAM/Power), and dual-line CPU/GPU load sparkline.
-- **Visual DIY Custom Studio (`src/sama_lcd/diy.py`, `src/sama_lcd/web_ui/`)**: interactive 480×480 circular drag-and-drop canvas with grid snapping, 8 widget types (metrics, static text, progress bars, arc gauges, sparklines, custom images/logos, cards/shapes, clocks), 5 bezel styles, simulated load sliders, JSON import/export, and one-click apply.
-- **Orientation, Auto-Wake & Arch/Omarchy Packaging**: configurable display orientation (`portrait` on the validated cooler) and backlight brightness (`brightness: 85`), automatic wake-up via the companion `CT21INCH` (`1a86:ca21`) MCU when `1d6b:0121` is asleep, `ScreenOn()` + `SetBrightness()` initialization (plus automatic re-wake after system suspend/resume), `SIGTERM` graceful shutdown, Arch/Omarchy font fallbacks (`JetBrainsMonoNerdFont` / `AdwaitaMono` / `NotoSans`), `TAG+="uaccess"` udev rules covering both interfaces, and `systemd --user` services.
-
-Device matching and permission rules target the verified SAMA XW360W hardware (`1d6b:0121` / `20080411` and `1a86:ca21` / `CT21INCH`). Support for every SAMA cooler model or USB firmware has not been established. Vendor theme images and fonts are not distributed.
-
-## 来源与许可证 / Upstream and licenses
-
-- 原 Debian 基础项目 / Original Debian base project: [caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd).
-- USB rev C 通信代码 / USB rev C transport: [mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python), commit `2b33ab4f00a096916dd6a1174441a53a7ec33b03`. [保留文件及修改说明 / Vendored files and changes](vendor/turing_rev_c/README.md).
-- 主题离线解析 / Offline theme parsing: [netfleece](https://pypi.org/project/netfleece/), MIT license. [来源与兼容性修改 / Provenance and compatibility changes](vendor/netfleece/README.md).
-- 本项目采用 GPL-3.0-or-later / This project uses GPL-3.0-or-later: [LICENSE](LICENSE). Third-party license notices are retained alongside their source.
-
-## 首次克隆 / First checkout
+## 常用 CLI 命令
 
 ```sh
-git clone git@github.com:barryzzz/debian-sama-xw360w-lcd.git
-cd debian-sama-xw360w-lcd
-cp config.example.json config.json
-```
+# 托盘与管理页面
+./tray.sh                                            # 前台启动系统托盘服务（左键打开管理页）
+./run.sh web --open                                  # 直接启动并打开本地 Web 管理后台 (127.0.0.1:18360)
 
-随后按下方“本地运行”准备依赖，再执行 `./run.sh detect` 和 `./run.sh preview`。
-个人 `config.json` 不提交；示例配置使用简洁画面，不依赖本机官方主题。
-Debian 需要 Python 3、venv 和 DejaVu 字体；GTK 主题选择器另外需要系统
-`python3-gi` 与 `gir1.2-gtk-4.0`。依赖包版本见 [依赖记录](docs/DEPENDENCIES.md)。
+# 样式查看与离线视觉预览（不写串口）
+./run.sh styles                                      # 列出 3 套预置样式及已保存的自定义 DIY 布局
+./run.sh preview --style logo_carousel --slide all   # 离线预览「品牌徽标轮播」全部 3 页
+./run.sh preview --style dual_arc_cockpit            # 离线预览「双弧仪表驾驶舱」
+./run.sh preview --style cyber_hud_grid              # 离线预览「赛博四象限矩阵」
+./run.sh preview --style custom                      # 离线预览当前 DIY 布局
 
-Prepare the local dependencies described under “Local run” below, then use
-`./run.sh detect` and `./run.sh preview`. Copy the example configuration before
-running the service. Personal configuration, virtual environments, downloaded
-packages, logs, and imported vendor assets are excluded from Git. Debian needs
-Python 3, venv, and DejaVu fonts; the optional GTK theme picker also needs system
-packages `python3-gi` and `gir1.2-gtk-4.0`.
+# 硬件检测与前台运行
+./run.sh detect                                      # 只读核验 USB 设备、权限与 CPU/GPU/内存读数
+./run.sh probe                                       # 发送单次 rev C HELLO 探测
+./run.sh run                                         # 前台运行实时显示守护循环（支持热重载）
+./run.sh show-image assets/about-logo.png            # 发送单张 480×480 图片
 
-The files in `packaging/` are examples from the validated machine. Adapt their
-project paths and local group name before installing them on another machine.
-Device checks, setup evidence, and known limitations are documented below and in
-[HARDWARE](docs/HARDWARE.md) and [PROTOCOL](docs/PROTOCOL.md).
-
-## 本机运行记录 / Local status
-
-在 Debian 13.7 上显示 `k10temp/Tctl` 和 `/proc/stat` 的总 CPU 占用率。
-只读识别、离线渲染、协议审查、静态画面与前台连续显示已验收。
-用户服务已启用并正在运行；不得把 LG 的 `/dev/ttyACM0` 当作目标。
-
-On Debian 13.7 the display shows `k10temp/Tctl` and total CPU usage from `/proc/stat`.
-Read-only detection, offline rendering, protocol review, a static frame, and continuous
-foreground display have been accepted. The user service is enabled and running. The LG
-device at `/dev/ttyACM0` must never be used as the target.
-
-## 选择官方主题 / Choosing an official theme
-
-Windows 已安装的先马程序中找到 21 个 480×480 圆屏内置主题。它们已经
-转换到本机 `assets/themes/official/`，可运行 `./choose-theme.sh` 打开
-带预览的主题选择器。点击主题会立即切换，并在下次登录沿用。
-选择器也可切回原来的简洁画面。运行 `./run.sh themes` 列出主题；
-`./run.sh preview --theme theme15` 生成离线预览。
-
-The SAMA software installed on Windows contains 21 built-in 480×480 round-screen themes.
-They were converted locally to `assets/themes/official/`; run `./choose-theme.sh` to open
-a theme picker with previews. Clicking a theme switches immediately and is kept for the
-next login. The picker can also switch back to the simple display. `./run.sh themes`
-lists the themes; `./run.sh preview --theme theme15` renders an offline preview.
-
-官方 `.turtheme` 含图片、字体和布局，不是单张背景图。当前实现显示静态
-主题及实时 CPU/GPU/内存等 Debian 可读指标；动画暂以静态首帧显示，
-不可读的专有传感器不伪造数值。官方素材仅在本机保留，已排除 Git。
-导入来源和细节见 [主题说明](assets/themes/README.md)。
-主题 15 的 `USAGE` 弧条按官方预览显示完整底轨，并随 CPU 使用率填充。
-主题 18 的 CPU 功率读取本机 RAPL CPU 封装能耗，以相邻读数换算平均瓦数；
-首次读数会暂时显示 `--`，随后每秒更新。
-主题 17 的 `CPU USE` 图形保留最近 64 次 CPU 使用率采样，绘制曲线、填充和边框；
-空闲时曲线会贴近图框底部。
-主题 04 的 `WATERPUMP` 读取 ASUS EC 的 `CPU_Opt` 转速；与主板约 2510 RPM 的读数核对后，
-实机读到约 2510 RPM，离线预览显示为 `2514R`。本机已通过 DKMS 安装新版
-`asus-ec-sensors` 并设置开机加载；安装后的再次重启仍待验证，详情见
-[硬件记录](docs/HARDWARE.md)。传感器不可读时显示 `--`。
-
-An official `.turtheme` contains images, fonts, and a layout, not a single background
-image. The current implementation shows the theme statically with live readings that
-Debian can provide, such as CPU, GPU, and memory. Animations are shown as their first
-frame, and proprietary sensors that cannot be read are never faked. Official assets stay
-on the local machine and are excluded from Git. See the [theme notes](assets/themes/README.md)
-for import sources and details.
-Theme 15's `USAGE` arc shows the full base track as in the official preview and fills
-with CPU usage.
-Theme 18's CPU power reads the local RAPL CPU package energy counter and converts
-consecutive readings into average watts; the first reading shows `--`, then it updates
-every second.
-Theme 17's `CPU USE` graph keeps the last 64 CPU usage samples and draws the curve, fill,
-and border; when idle the curve stays near the bottom of the frame.
-Theme 04's `WATERPUMP` reads the `CPU_Opt` speed from the ASUS EC. Checked against the
-motherboard's reading of about 2510 RPM, the live value is about 2510 RPM and the offline
-preview shows `2514R`. A newer `asus-ec-sensors` was installed through DKMS and set to
-load at boot; a reboot after installation is still to be verified, see
-[HARDWARE](docs/HARDWARE.md). Unreadable sensors show `--`.
-
-## 当前验证 / Current safeguards
-
-- 唯一允许的路径：`/dev/serial/by-id/usb-Android_Android_20080411-if00`。
-- 程序每次打开前验证链接、`1d6b:0121`、序列号 `20080411`、接口 00、`cdc_acm` 驱动；打开后核对设备号。
-- `detect` 为只读；`probe` 只发送一次上游 rev C `HELLO` 并限时读取 23 字节；异常响应立即停止。
-- `show-once` 仅在有效 `HELLO` 后发送候选 480×480 的单帧 `TEST`。本机 480×480 画面和方向已目视确认，其他机器仍需验证。
-- `run` 每秒更新一次；短暂失联时等待原设备回来并重新核实身份，身份或协议不匹配时退出。
-- 精确匹配目标 USB 身份的 udev 规则与图形登录用户服务已安装，状态和回退见下文。
-- CPU 封装能耗计数器仅授权本机 `renping` 用户组读取，用于主题 18 的瓦数显示。
-
-- The only allowed path is `/dev/serial/by-id/usb-Android_Android_20080411-if00`.
-- Before every open the program checks the link, `1d6b:0121`, serial `20080411`, interface 00, and the `cdc_acm` driver; after opening it checks the device number.
-- `detect` is read-only; `probe` sends a single upstream rev C `HELLO` and reads 23 bytes with a timeout; any unexpected response stops it immediately.
-- `show-once` sends one candidate 480×480 `TEST` frame only after a valid `HELLO`. The 480×480 image and orientation were visually confirmed on this machine; other machines still need verification.
-- `run` updates once per second. After a short disconnect it waits for the same device to return and re-verifies its identity; it exits on an identity or protocol mismatch.
-- A udev rule that exactly matches the target USB identity and a graphical-login user service are installed; status and rollback are described below.
-- Only the local `renping` group may read the CPU package energy counter, used for the wattage in theme 18.
-
-<a id="本地运行"></a>
-## 本地运行 / Local run
-
-`run.sh` 使用项目里的 Python venv 与从 Debian 官方包离线提取的依赖，未执行第三方安装脚本。
-源码留在项目内；系统外安装两条精确匹配的 udev 规则及指向项目内 unit 的用户服务链接。
-
-`run.sh` uses the project's Python venv and dependencies extracted offline from official
-Debian packages; no third-party install scripts are run. The source stays inside the
-project; outside it, only two exactly matching udev rules and a user service link pointing
-to the unit in the project are installed.
-
-```sh
-./run.sh detect                    # 只读 / read-only
-./run.sh preview --output preview.png  # 只写本项目 PNG / writes a PNG in the project only
-./run.sh probe                     # 需要临时串口授权；单次 HELLO / needs temporary serial access; single HELLO
-./run.sh show-once                 # 仅在 HELLO 匹配后试屏 / test frame only after a matching HELLO
-./run.sh run                       # 试屏目视确认后才运行 / run only after the test frame is visually confirmed
-./run.sh run --background assets/themes/my-background.png
-```
-
-如需在同一 Debian 13.7 机器重新准备项目内依赖：
-
-To prepare the in-project dependencies again on the same Debian 13.7 machine:
-
-```sh
-python3 -m venv --without-pip .venv
-apt download python3-pil python3-serial python3-numpy libraqm0
-mkdir -p vendor/debian-deps
-for package in python3-*.deb libraqm0_*.deb; do dpkg-deb -x "$package" vendor/debian-deps; done
-```
-
-这些命令只在项目中创建文件，不安装系统包。当前实际包版本与校验值见
-[依赖记录](docs/DEPENDENCIES.md)。
-
-These commands only create files inside the project and do not install system packages.
-The exact package versions and checksums are in [DEPENDENCIES](docs/DEPENDENCIES.md).
-
-背景接受 PNG/JPEG 等 Pillow 可读文件，缩放到 480×480。默认背景为自绘纯色。
-可先用 `./run.sh preview --background assets/themes/文件名.png` 离线预览。
-登录服务从项目内的 `config.json` 读取 `background`，可填
-`assets/themes/文件名.png`；修改后用
-`systemctl --user restart sama-xw360w-lcd.service` 应用。
-按 `Ctrl+C` 停止前台程序。若数值不可读，显示 `--`。
-
-Backgrounds can be PNG/JPEG or any other file Pillow can read, scaled to 480×480. The
-default background is a plain drawn color. Preview offline first with
-`./run.sh preview --background assets/themes/<file>.png`. The login service reads
-`background` from the project's `config.json`, e.g. `assets/themes/<file>.png`; apply
-changes with `systemctl --user restart sama-xw360w-lcd.service`. Press `Ctrl+C` to stop
-the foreground program. Unreadable values show `--`.
-
-当前账户不在 `dialout` 组。验收期间曾对 `/dev/ttyACM1` 使用临时 ACL，
-现已撤销。已安装的精确 udev 规则使目标节点为 `root:renping 0660`；
-LG 的 `/dev/ttyACM0` 仍是 `root:dialout 0660`。
-
-The current account is not in the `dialout` group. A temporary ACL on `/dev/ttyACM1` was
-used during acceptance and has been revoked. The installed exact udev rule makes the target
-node `root:renping 0660`; the LG device `/dev/ttyACM0` remains `root:dialout 0660`.
-
-登录自启动状态：
-
-Login autostart status:
-
-```sh
-systemctl --user status sama-xw360w-lcd.service
+# 服务状态、日志与离线测试
+systemctl --user status sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
 journalctl --user -u sama-xw360w-lcd.service -f
-systemctl --user stop sama-xw360w-lcd.service
-systemctl --user start sama-xw360w-lcd.service
-```
-
-## 回退 / Rollback
-
-1. `systemctl --user disable --now sama-xw360w-lcd.service` 停止并禁用登录自启动。
-2. 如果仍有 unit 链接，可用 `unlink ~/.config/systemd/user/sama-xw360w-lcd.service` 删除链接，再运行 `systemctl --user daemon-reload`。
-3. `pkexec rm /etc/udev/rules.d/70-sama-xw360w-lcd.rules` 删除权限规则，
-   `pkexec udevadm control --reload-rules` 重新加载；对目标节点重新插拔或触发 udev 以恢复默认权限。
-   如需撤销 CPU 功率读取权限，同样删除 `/etc/udev/rules.d/71-sama-cpu-power.rules`，
-   并将 `/sys/class/powercap/intel-rapl:0/energy_uj` 恢复为 `root:root 0400`。
-4. 删除本项目目录中的 `.venv/`、`vendor/debian-deps/`、预览和日志即可移除本地运行依赖；程序不会改水泵、风扇、固件。
-
-1. `systemctl --user disable --now sama-xw360w-lcd.service` stops and disables login autostart.
-2. If a unit link remains, remove it with `unlink ~/.config/systemd/user/sama-xw360w-lcd.service`, then run `systemctl --user daemon-reload`.
-3. Remove the permission rule with `pkexec rm /etc/udev/rules.d/70-sama-xw360w-lcd.rules` and reload with
-   `pkexec udevadm control --reload-rules`; replug the target device or trigger udev to restore default permissions.
-   To revoke CPU power access, likewise remove `/etc/udev/rules.d/71-sama-cpu-power.rules`
-   and restore `/sys/class/powercap/intel-rapl:0/energy_uj` to `root:root 0400`.
-4. Deleting `.venv/`, `vendor/debian-deps/`, previews, and logs from the project directory removes the local runtime dependencies. The program never changes pump, fan, or firmware settings.
-
-2026-10-22 从 Windows 重启到 Debian 的首次实测：用户服务确实自动启动，
-但目标屏幕第一次 `HELLO` 返回空应答，服务退出，屏幕未显示。稍后同一
-设备身份和权限下手动 `probe` 成功；现对这种空应答每隔 2 秒最多重试
-10 次，非空错误应答仍立即退出。修复后手动重启服务已连接并发送画面。
-修复后的再次跨系统重启、真正注销/重新登录和 USB 短暂失联仍待实测。
-
-First real test on 2026-10-22, rebooting from Windows into Debian: the user service did
-start automatically, but the screen's first `HELLO` returned an empty reply, the service
-exited, and nothing was displayed. A manual `probe` shortly afterwards with the same device
-identity and permissions succeeded. Empty replies are now retried every 2 seconds, up to 10
-times; non-empty error replies still exit immediately. After the fix, a manual service
-restart connected and sent a frame. Another cross-OS reboot, a real logout/login, and a
-brief USB disconnect after the fix are still to be tested.
-
-离线测试 / Offline tests:
-
-```sh
-# Omarchy / Arch Linux (.venv)
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
-
-# Debian (offline vendor/debian-deps)
-PYTHONPATH=src:vendor/debian-deps/usr/lib/python3/dist-packages LD_LIBRARY_PATH=vendor/debian-deps/usr/lib/x86_64-linux-gnu .venv/bin/python -m unittest discover -s tests -v
 ```
 
-后续维护架构、AI 迭代指南与实机记录见 [ARCHITECTURE](docs/ARCHITECTURE.md)、[AGENTS](AGENTS.md)、[HARDWARE](docs/HARDWARE.md)、[PROTOCOL](docs/PROTOCOL.md) 和 [VALIDATION](docs/VALIDATION.md)。
-上游传输代码与许可证见 [vendor/turing_rev_c](vendor/turing_rev_c/README.md)。
+---
 
-Further architecture, AI iteration guide, and hardware notes are in [ARCHITECTURE](docs/ARCHITECTURE.md), [AGENTS](AGENTS.md), [HARDWARE](docs/HARDWARE.md), [PROTOCOL](docs/PROTOCOL.md), and [VALIDATION](docs/VALIDATION.md).
-The upstream transport code and its license are in [vendor/turing_rev_c](vendor/turing_rev_c/README.md).
+## 已验证硬件与系统环境
+
+| 项目 | 实机验证信息 |
+| --- | --- |
+| 适配水冷型号 | **先马 SAMA XW360W**（2.1 英寸 480×480 IPS 圆屏，Turing rev C 协议，HELLO 应答 `chs_5inch.dev1_rom1.88`，ROM=88） |
+| USB 串口接口 | • 显示口：`1d6b:0121`，序列号 `20080411`（`/dev/serial/by-id/usb-Android_Android_20080411-if00`）<br>• 唤醒口：`1a86:ca21`，序列号 `CT21INCH`（`/dev/serial/by-id/usb-Turing_UsbMonitor_CT21INCH-if00`） |
+| 操作系统 | **Omarchy（Arch Linux / Hyprland / Quickshell）**、**Debian 13**（兼容） |
+| 传感器支持 | CPU 温度（AMD `k10temp`/`zenpower`、Intel `coretemp`）+ `/proc/stat` + `/proc/meminfo` + RAPL 封装功耗；GPU（NVIDIA `nvidia-smi` + Linux DRM/hwmon 回退）；可选 ASUS EC 水泵转速 |
+
+---
+
+## 文档索引、来源与许可证
+
+- **项目维护与协作文档**：
+  - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — 模块架构、双 Python 运行时约束、REST API 与扩展清单
+  - [`AGENTS.md`](AGENTS.md) — AI Coding Agent 迭代指南（安全红线、测试校验命令、Backlog）
+  - [`docs/HARDWARE.md`](docs/HARDWARE.md) / [`docs/PROTOCOL.md`](docs/PROTOCOL.md) — USB 设备证据与 rev C 协议说明
+  - [`docs/STAGES.md`](docs/STAGES.md) / [`docs/VALIDATION.md`](docs/VALIDATION.md) — 阶段验收记录与测试基线
+  - [`packaging/README.md`](packaging/README.md) — udev 规则与 systemd 服务部署说明
+- **上游来源与许可证**：
+  - 原 Debian 基础项目：[caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd)
+  - USB rev C 传输实现：[mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)（[`vendor/turing_rev_c/README.md`](vendor/turing_rev_c/README.md)）
+  - 官方主题离线解析：[netfleece](https://pypi.org/project/netfleece/)（MIT，[`vendor/netfleece/README.md`](vendor/netfleece/README.md)）
+  - 本项目采用 **GPL-3.0-or-later** 许可：[`LICENSE`](LICENSE)
+
+---
+
+## English Summary
+
+**Linux driver, system tray, web management console, and visual DIY studio for the 480×480 circular LCD on SAMA XW360W CPU liquid coolers (Omarchy / Arch Linux & Debian).**
+
+- **System Tray Service (`./tray.sh`)**: Standard `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` tray icon compatible with Quickshell, Waybar, KDE, and GNOME. Left-click opens the local management console (`http://127.0.0.1:18360`); right-click switches styles and controls the systemd user service.
+- **Web Management Console & Live Hot-Reload**: Configure sensor polling interval (`sample_interval`), partial-update animation `fps`, slide timing, `brightness`, 4-way `orientation`, `startup_delay`, `wake_on_resume`, `log_level`, systemd unit lifecycle/autostart, and view live `journalctl` logs. Changes hot-reload into the running LCD daemon without disconnecting USB.
+- **3 Built-in Preset Styles**: `logo_carousel` (~17.6 FPS partial updates with diagonal sheen), `dual_arc_cockpit` (symmetric CPU/GPU arc gauges, clock, dual temps, RAM/power capsule), and `cyber_hud_grid` (tactical segmented ring, 2×2 telemetry cards, dual-line load sparkline).
+- **Visual DIY Studio**: Drag-and-drop 480×480 circular canvas with server-rendered pixel-accurate preview, 8 widget types, 18 live metric sources, custom image uploads, 5 bezel styles, simulated load testing, and JSON import/export.
+- **Guarded Hardware Access**: Strictly validates USB `by-id` + `sysfs` (`1d6b:0121` / `20080411` display SoC and `1a86:ca21` / `CT21INCH` wake MCU), initializes backlight via `ScreenOn()` + `SetBrightness()`, and never touches pumps, fans, or firmware endpoints.

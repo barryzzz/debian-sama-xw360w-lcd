@@ -177,6 +177,8 @@ body {
   cursor: pointer;
   font-weight: 600;
   font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 .btn:hover { border-color: var(--border-hi); background: #1e2e40; }

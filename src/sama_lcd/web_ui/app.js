@@ -1174,5 +1174,12 @@ async function pollLive() {
   }
 }
 
-reloadState(true).catch((err) => toast(`初始化加载失败：${err.message}`, true));
+reloadState(true)
+  .then(() => {
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (tabParam && ["presets", "diy", "display", "service"].includes(tabParam)) {
+      switchTab(tabParam);
+    }
+  })
+  .catch((err) => toast(`初始化加载失败：${err.message}`, true));
 setInterval(pollLive, 2500);
