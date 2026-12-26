@@ -12,7 +12,6 @@
 | `sama-xw360w-lcd.service` | 水冷屏主显示 systemd 用户服务（运行 `./run.sh run`，支持配置热重载） |
 | `sama-xw360w-lcd-tray.service` | 系统托盘与本地管理后台 systemd 用户服务（运行 `./tray.sh`） |
 | `sama-xw360w-lcd-manager.desktop` | 应用启动器入口（直接打开 Web 管理页面与 DIY 编辑器） |
-| `io.github.renping.SamaThemePicker.desktop` | 兼容保留的旧版 GTK 官方主题选择器桌面入口 |
 
 ## 安装与启用
 

@@ -3,7 +3,7 @@
 [显示效果图](#显示效果图一览) · [管理页面与 DIY 截图](#管理控制台与-diy-编辑器预览) · [配置功能详解](#配置功能详解) · [快速安装与部署](#快速安装与部署) · [常用命令](#常用-cli-命令) · [English Summary](#english-summary)
 
 **面向 Linux（主维护于 Omarchy / Arch Linux，兼容 Debian）的先马 SAMA XW360W 2.1 英寸 480×480 圆形水冷屏应用。**
-提供受 USB 身份保护的 Turing rev C 串口守护服务、标准 Linux 系统托盘（左键直达管理页）、零额外依赖本地 Web 管理控制台、**3 套预置默认样式**、**480×480 可视化 DIY 编辑器**，以及修改后即时生效的 **配置热重载** 能力。
+核心守护服务、Turing rev C 串口通信、480×480 抗锯齿渲染引擎与本地 HTTP API 已采用 **Go 单文件二进制（`bin/sama-lcd`）** 重写，兼具超低内存占用与高帧率局部刷新；同时保留原有的 **Linux 标准系统托盘（左键直达管理页）** 与 **纯原生 Web 管理控制台 / 可视化 DIY 编辑器**，支持 3 套预置默认样式、自定义 DIY 与修改后即时生效的 **配置热重载**。
 
 > **安全边界**：本程序仅与经 `by-id` + `sysfs`（VID/PID/序列号/接口 `00`/`cdc_acm`）严格核验的 SAMA XW360W 显示口（`1d6b:0121`）与休眠唤醒口（`1a86:ca21`）通信，不触碰其他串口，不修改水泵、风扇或固件设置。
 
@@ -138,17 +138,16 @@ DIY 布局以声明式 JSON 保存在 `user_data/layouts/<id>.json`，上传图�
 
 ### 环境要求
 
-- **Python 3.11+**（运行环境：`.venv` 内仅需 `pyserial`、`Pillow`、`numpy` 三个依赖，Web 管理后台与 DIY 编辑器零新增第三方依赖）
-- **系统托盘依赖**：系统 Python 3 附带 PyGObject（Arch/Omarchy：`python-gobject`，Debian：`python3-gi`），支持任意 `StatusNotifierItem` 桌面状态栏（Quickshell / Waybar / KDE Plasma / GNOME AppIndicator）
+- **Go 1.22+**（实测 Go 1.27）：执行 `make build` 即可编译出单文件二进制 `bin/sama-lcd`（零 Python、零 CGO、零前端构建工具）。
+- **低内存运行特性**：`run` 独占 ~6 MB、`tray` 独占 ~3 MB、`web` 按需启动并在页面 `Super+W` 关闭 3 秒后自动退出释放内存。
 
 ### 安装步骤（Omarchy / Arch Linux & Debian 通用）
 
 ```sh
-# 1. 克隆仓库并准备本地虚拟环境
+# 1. 克隆仓库并编译 Go 核心单文件二进制
 git clone git@github.com:barryzzz/debian-sama-xw360w-lcd.git
 cd debian-sama-xw360w-lcd
-python3 -m venv .venv
-.venv/bin/pip install 'pyserial>=3.5,<4' 'Pillow>=11,<13' 'numpy>=2,<3'
+make build
 
 # 2. 初始化个人配置文件
 cp config.example.json config.json
@@ -182,7 +181,7 @@ rm -f ~/.config/systemd/user/sama-xw360w-lcd.service \
 systemctl --user daemon-reload
 ```
 
-更多部署细节与 Debian 离线包回退步骤见 [`packaging/README.md`](packaging/README.md) 与 [`docs/DEPENDENCIES.md`](docs/DEPENDENCIES.md)。
+更多部署细节与回退步骤见 [`packaging/README.md`](packaging/README.md)。
 
 ---
 
@@ -209,7 +208,7 @@ systemctl --user daemon-reload
 # 服务状态、日志与离线测试
 systemctl --user status sama-xw360w-lcd.service sama-xw360w-lcd-tray.service
 journalctl --user -u sama-xw360w-lcd.service -f
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+make verify
 ```
 
 ---
@@ -235,8 +234,7 @@ PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
   - [`packaging/README.md`](packaging/README.md) — udev 规则与 systemd 服务部署说明
 - **上游来源与许可证**：
   - 原 Debian 基础项目：[caoddgao/debian-sama-xw360w-lcd](https://github.com/caoddgao/debian-sama-xw360w-lcd)
-  - USB rev C 传输实现：[mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)（[`vendor/turing_rev_c/README.md`](vendor/turing_rev_c/README.md)）
-  - 官方主题离线解析：[netfleece](https://pypi.org/project/netfleece/)（MIT，[`vendor/netfleece/README.md`](vendor/netfleece/README.md)）
+  - Turing rev C 协议参考：[mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python)（GPL-3.0-or-later）
   - 本项目采用 **GPL-3.0-or-later** 许可：[`LICENSE`](LICENSE)
 
 ---

@@ -1,9 +1,4 @@
-.venv/
-__pycache__/
-*.pyc
-*.egg-info/
-*.deb
-vendor/debian-deps/
+bin/
 preview.png
 preview-*.png
 log.log

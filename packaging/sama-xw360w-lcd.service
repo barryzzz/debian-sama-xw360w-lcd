@@ -1,5 +1,5 @@
 [Unit]
-Description=SAMA XW360W LCD system monitor (Presets & DIY dashboard)
+Description=SAMA XW360W LCD system monitor (Go core, presets & DIY dashboard)
 After=graphical-session.target
 PartOf=graphical-session.target
 
